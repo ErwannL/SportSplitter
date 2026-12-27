@@ -99,7 +99,8 @@ class Level(Camel):
 
 
 class SchoolClass(Camel):
-    """Une classe précise (6eA) ; ses séances sont dans les emplois du temps des professeurs."""
+    """Une classe précise (6eA). Ses séances sont dans les emplois du temps des professeurs ou, sans eux, placées par
+    SportSplitter d'après le rythme du niveau."""
 
     id: str
     name: str
@@ -131,6 +132,8 @@ class Sport(Camel):
     priority: bool = False
     barrette: bool = False
     place_ids: list[str] = Field(default_factory=list, alias="placeIds")
+    # jour -> professeurs qui encadrent ce sport ce jour-là (jour absent ou vide = tous)
+    teachers_by_day: dict[str, list[str]] = Field(default_factory=dict, alias="teachersByDay")
 
 
 class Place(Camel):
@@ -141,6 +144,8 @@ class Place(Camel):
     capacity: int = 1
     # slotId -> segments où le lieu est disponible
     availability: dict[str, list[Segment]] = Field(default_factory=dict)
+    # jour -> professeurs qui sont dans ce lieu ce jour-là (jour absent ou vide = tous)
+    teachers_by_day: dict[str, list[str]] = Field(default_factory=dict, alias="teachersByDay")
 
 
 class Settings(Camel):
@@ -198,7 +203,7 @@ class Placement(Camel):
 class Assignment(Camel):
     slot_id: str = Field(alias="slotId")
     level_id: str = Field(alias="levelId")
-    class_id: str | None = Field(None, alias="classId")  # emplois du temps des professeurs seulement
+    class_id: str | None = Field(None, alias="classId")  # absent si le niveau n'a pas de classes nommées
     session: int = 0  # numéro de la séance dans sa semaine
     week: int = 0  # semaine du cycle du niveau (0 = A)
     day: int = 0
@@ -224,7 +229,7 @@ class Violation(Camel):
 
 class Solution(Camel):
     index: int
-    # niveau (ou classe, avec les emplois du temps des professeurs) -> période -> sports (un par séance si demandé)
+    # classe (ou niveau, s'il n'a pas de classes nommées) -> période -> sports (un par séance si demandé)
     plan: dict[str, dict[str, list[str]]]
     weeks: int = 1  # longueur du cycle commun (PPCM des cycles des niveaux)
     fill_cost: int = Field(0, alias="fillCost")  # écart au sens de remplissage préféré (plus bas = mieux)

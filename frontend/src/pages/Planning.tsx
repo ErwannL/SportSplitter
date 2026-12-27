@@ -11,10 +11,11 @@ import { periodKey, segmentKey, translateCode, translateFix } from "../lib/i18n"
 import { usePrefs, useT } from "../prefs";
 import { IssueItem } from "../components/IssueList";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { Button, IconButton, PageHeader } from "../components/ui";
+import { Button, IconButton, PageHeader, Segmented } from "../components/ui";
 import { ImportReport } from "../components/ImportReport";
 import { api } from "../lib/api";
 import { useImport } from "../lib/importing";
+import { gridStep, STEPS, type Step } from "../lib/grid";
 import { lessonsAt } from "../lib/teachers";
 import { MODE_PERIODS, PERIODS, SEGMENT_HINT, SEGMENTS } from "../lib/periods";
 import { isReady, readiness, targetLink } from "../lib/readiness";
@@ -69,6 +70,9 @@ function ImportHero() {
         <a href={`${api.templateUrl}${saturday ? "?saturday=true" : ""}`} className="mt-3 flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline">
           <FileSpreadsheet size={16} /> {t("planning.template")}
         </a>
+        <a href={`${api.templateUrl}?quarters=true${saturday ? "&saturday=true" : ""}`} className="mt-3 flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline">
+          <FileSpreadsheet size={16} /> {t("planning.templateQuarters")}
+        </a>
         {imp.error && <ErrorBox text={imp.error} />}
       </div>
     </>
@@ -86,7 +90,7 @@ function ErrorBox({ text }: { text: string }) {
 function SetupView() {
   const t = useT();
   const lang = usePrefs((p) => p.lang);
-  const { ws, setResult, setTimetable } = useStore();
+  const { ws, setResult, setStep, setTimetable } = useStore();
   const last = useStore((st) => st.lastIssues);
   const status = readiness(ws);
   const ready = isReady(status);
@@ -158,6 +162,18 @@ function SetupView() {
 
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <div className="relative">
+          {!fixed && (
+            <div className="mb-3 flex flex-wrap items-center gap-3 text-sm text-slate-600">
+              {t("planning.step")}
+              <div className="w-80">
+                <Segmented<Step>
+                  value={gridStep(ws.timetable!.rows) as Step}
+                  onChange={setStep}
+                  options={STEPS.map((value) => ({ value, label: t(`planning.step${value}`) }))}
+                />
+              </div>
+            </div>
+          )}
           <TimetableGrid
             timetable={ws.timetable!}
             dim={loading}
@@ -292,7 +308,7 @@ export function slotItems(ws: Workspace, sol: Solution, seg: Segment, week: numb
   for (const a of sol.assignments) {
     const lv = levels.get(a.levelId);
     // emplois du temps des profs : semaines A et B ; sinon le cycle du niveau
-    const cycle = a.classId ? sol.weeks : lv?.cycle.length;
+    const cycle = ws.preferences.scheduling === "fixed" ? sol.weeks : lv?.cycle.length;
     if (!lv || !cycle || !PERIODS[a.period].includes(seg) || week % cycle !== a.week) continue;
     for (const p of a.placements) {
       const ids = p.teacherIds ?? [];
@@ -347,9 +363,10 @@ function ResultView() {
   const listed = slotItems(ws, sol, seg, week % sol.weeks, filter);
   const winter = new Set(ws.settings.winterSegments);
   const fixed = ws.preferences.scheduling === "fixed";
-  // une ligne par classe avec les emplois du temps des profs, sinon une par niveau
+  // une ligne par classe nommée, sinon une par niveau
   const levelOf = new Map(ws.levels.map((l) => [l.id, l]));
-  const planned = (fixed ? ws.classes.map((c) => ({ id: c.id, name: c.name, level: levelOf.get(c.levelId ?? "") })) : ws.levels.map((l) => ({ id: l.id, name: l.name, level: l })))
+  const named = ws.classes.some((c) => sol.plan[c.id]);
+  const planned = [...ws.classes.map((c) => ({ id: c.id, name: c.name, level: levelOf.get(c.levelId ?? "") })), ...ws.levels.map((l) => ({ id: l.id, name: l.name, level: l }))]
     .flatMap((x) => (x.level && sol.plan[x.id] ? [{ ...x, mode: x.level.mode }] : []));
   const columns = Math.max(3, ...planned.map((x) => MODE_PERIODS[x.mode].length));
   const groups = [
@@ -523,11 +540,15 @@ function ResultView() {
                     {it.level}
                     {it.groups > 1 && <span className="opacity-75"> ×{it.groups}</span>}
                   </div>
-                  {it.teacher && <div className="font-medium">{it.teacher}</div>}
-                  <div>{it.sport}</div>
-                  <div className="flex items-center gap-1 opacity-80">
-                    {it.outdoor && winter.has(seg) && <Snowflake size={10} />} {it.place}
-                  </div>
+                  {it.first && (
+                    <>
+                      {it.teacher && <div className="font-medium">{it.teacher}</div>}
+                      <div>{it.sport}</div>
+                      <div className="flex items-center gap-1 opacity-80">
+                        {it.outdoor && winter.has(seg) && <Snowflake size={10} />} {it.place}
+                      </div>
+                    </>
+                  )}
                 </div>
               ))}
             </div>
@@ -535,6 +556,11 @@ function ResultView() {
         }}
       />
 
+      {!ws.teachers.length && (
+        <p className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
+          {t("result.addTeachers")} <Link to="/profs" className="font-semibold underline">{t("nav.teachers")}</Link>
+        </p>
+      )}
       {ws.teachers.length > 0 && (
         <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <h2 className="px-4 py-3 font-semibold">{t("result.who")} · {t(segmentKey(seg))}</h2>
@@ -572,7 +598,7 @@ function ResultView() {
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="px-4 py-3">{t(fixed ? "result.class" : "result.level")}</th>
+                <th className="px-4 py-3">{t(named ? "result.class" : "result.level")}</th>
                 {Array.from({ length: columns }, (_, i) => i + 1).map((n) => (
                   <th key={n} className="px-4 py-3">{t("result.period", { n })}</th>
                 ))}

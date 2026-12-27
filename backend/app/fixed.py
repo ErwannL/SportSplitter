@@ -38,6 +38,7 @@ from .schemas import (
     Violation,
     Workspace,
 )
+from .teachers import can_teach
 
 MAX_VARIANTS = 30  # au-delà, les variantes n'apportent plus rien à l'utilisateur
 WEEKS = {"all": (0, 1), "A": (0,), "B": (1,)}
@@ -131,9 +132,10 @@ class _Fixed:
     def _options(self, q: Course, sid: str, segs: list[str], winter: set[str]) -> list[Place]:
         """Lieux possibles pour ce cours et ce sport pendant ces segments."""
         out = []
+        who = {o.teacher.id for o in self.courses if o.cls.id == q.cls.id and o.meets(q)}  # co-intervention comprise
         for pid in dict.fromkeys(self.sports[sid].place_ids):
             place = self.places.get(pid)
-            if place is None or (q.teacher.place_ids and pid not in q.teacher.place_ids):
+            if place is None or not can_teach(self.ws, who, q.teacher.place_ids, self.sports[sid], place, q.day):
                 continue
             if place.outdoor and self.ws.settings.winter_rule == "hard" and winter.intersection(segs):
                 continue

@@ -5,7 +5,7 @@ import { activitiesPerPeriod } from "../lib/teachers";
 import { TabIssues } from "../components/IssueList";
 import { useT } from "../prefs";
 import { RhythmEditor, Stepper } from "../components/RhythmEditor";
-import { LEVEL_PRESETS, useStore } from "../store";
+import { classCount, LEVEL_PRESETS, useStore } from "../store";
 import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
 import type { Mode } from "../types";
 
@@ -72,7 +72,7 @@ export function ClassesPage() {
                 <p className="px-3 text-xs text-slate-500">{t("classes.perYear", { count: periods })}</p>
                 {fixed ? (
                   <>
-                    <SectionLabel>{t("classes.members")}</SectionLabel>
+                    <SectionLabel>{t("classes.members")} ({members.length})</SectionLabel>
                     {members.map((c) => (
                       <Chip key={c.id} label={c.name} onRemove={() => drop(c.id)} />
                     ))}
@@ -88,10 +88,34 @@ export function ClassesPage() {
                   <>
                     <SectionLabel>{t("classes.rhythm")}</SectionLabel>
                     <RhythmEditor cycle={lv.cycle} onChange={(cycle) => s.updateLevel(lv.id, { cycle })} />
-                    <div className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-1" title={t("classes.groupsHint")}>
-                      <span className="text-sm text-slate-700">{t("classes.groups")}</span>
-                      <Stepper value={lv.groups} min={1} max={20} label={t("classes.groupsHint")} onChange={(groups) => s.updateLevel(lv.id, { groups })} />
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                      <div className="flex items-center justify-between px-3 py-1" title={t("classes.totalHint")}>
+                        <span className="text-sm text-slate-700">{t("classes.total")}</span>
+                        <Stepper value={classCount(ws, lv)} min={1} max={40} label={t("classes.totalHint")} onChange={(n) => s.setClassCount(lv.id, n)} />
+                      </div>
+                      {members.length > 0 && (
+                        <div className="flex flex-wrap gap-1 px-3 py-2">
+                          {members.map((c) => (
+                            <input
+                              key={c.id}
+                              aria-label={t("classes.className", { name: c.name })}
+                              defaultValue={c.name}
+                              onBlur={(e) => {
+                                const name = e.target.value.trim();
+                                if (name) s.updateClass(c.id, { name });
+                                else e.target.value = c.name;
+                              }}
+                              className="w-14 rounded-lg border border-slate-200 bg-transparent px-1 py-0.5 text-center text-xs font-medium text-slate-700 focus:border-indigo-400"
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between px-3 py-1" title={t("classes.groupsHint")}>
+                        <span className="text-sm text-slate-700">{t("classes.groups")}</span>
+                        <Stepper value={lv.groups} min={1} max={members.length || 20} label={t("classes.groupsHint")} onChange={(groups) => s.updateLevel(lv.id, { groups })} />
+                      </div>
                     </div>
+                    <p className="px-3 text-xs text-slate-500">{t("classes.totalText", { count: classCount(ws, lv), groups: lv.groups, slots: Math.ceil(classCount(ws, lv) / lv.groups) })}</p>
                   </>
                 )}
                 <div className="flex items-center justify-between">

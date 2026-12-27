@@ -2,16 +2,20 @@ import clsx from "clsx";
 import { AlertTriangle, CalendarX2, Eraser, MapPin, Minus, PaintBucket, Plus, Snowflake, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { DayTeachers } from "../components/DayTeachers";
 import { TimetableGrid } from "../components/TimetableGrid";
 import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel } from "../components/ui";
-import { colorDistance, isTooClose, placeColor, SWATCHES, TOO_CLOSE } from "../lib/colors";
-import { segmentKey, type Key } from "../lib/i18n";
-import { applyBrush, brushCovered, BRUSHES, removeBrush, SEGMENT_HINT, SEGMENTS, type Brush } from "../lib/periods";
+import { colorDistance, isTooClose, placeColor, SWATCHES, textOn, TOO_CLOSE } from "../lib/colors";
+import { periodKey, segmentKey, type Key } from "../lib/i18n";
+import { applyBrush, brushCovered, BRUSH_GROUPS, PERIODS, removeBrush, SEGMENTS, segmentsName, type Brush } from "../lib/periods";
 import { slotId } from "../lib/readiness";
 import { TabIssues } from "../components/IssueList";
 import { useT } from "../prefs";
 import { useStore } from "../store";
 import type { Place, Segment } from "../types";
+
+/** Au-delà, on a sans doute saisi un nombre d'élèves (même seuil que le serveur). */
+const MANY_CLASSES = 10;
 
 const brushLabel = (b: Brush): Key | null => (b === "all" ? "brush.all" : b === "erase" ? "brush.erase" : null);
 
@@ -43,6 +47,11 @@ export function PlacesPage() {
   };
 
   const winter = new Set(ws.settings.winterSegments);
+  /** « Déc – Mars » : du premier au dernier mois du pinceau. */
+  const months = (b: Exclude<Brush, "erase">) => {
+    const segs = b === "all" ? SEGMENTS : PERIODS[b];
+    return `${t(segmentKey(segs[0])).split(" – ")[0]} – ${t(segmentKey(segs[segs.length - 1])).split(" – ")[1]}`;
+  };
 
   if (!ws.timetable)
     return (
@@ -75,8 +84,11 @@ export function PlacesPage() {
             <span className="flex items-center gap-2 text-sm font-medium text-slate-600">
               <PaintBucket size={16} /> {t("places.brush")}
             </span>
-            <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label={t("places.brush")}>
-              {BRUSHES.map((b) => {
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("places.brush")}>
+              {BRUSH_GROUPS.map(({ mode, brushes }, g) => (
+                <div key={g} role="presentation" className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+                {mode && <span className="pl-2 text-xs text-slate-500">{t(`brush.${mode}`)}</span>}
+                {brushes.map((b) => {
                 const key = brushLabel(b);
                 return (
                   <button
@@ -94,15 +106,18 @@ export function PlacesPage() {
                   </button>
                 );
               })}
-            </div>
-            <div className="ml-auto flex flex-wrap items-center gap-3 text-xs text-slate-500">
-              {SEGMENTS.map((seg, i) => (
-                <span key={seg} className="flex items-center gap-1" title={SEGMENT_HINT[seg]}>
-                  {winter.has(seg) && <Snowflake size={12} className="text-sky-500" />}
-                  <b className="text-slate-700">{i + 1}</b> {t(segmentKey(seg))}
-                </span>
+              </div>
               ))}
             </div>
+            <p className="basis-full text-xs text-slate-500">
+              {brush !== "erase" && (
+                <span className="mr-2 inline-flex items-center gap-1 font-semibold text-slate-700">
+                  {(brush === "all" ? SEGMENTS : PERIODS[brush]).some((seg) => winter.has(seg)) && <Snowflake size={12} className="text-sky-500" />}
+                  {t(brush === "all" ? "brush.all" : periodKey(brush))} : {months(brush)}.
+                </span>
+              )}
+              {t("places.brushHint")}
+            </p>
           </div>
 
           <Board>
@@ -197,20 +212,26 @@ export function PlacesPage() {
                     onPick={(id) => s.updateTeacher(id, { placeIds: [...ws.teachers.find((x) => x.id === id)!.placeIds, pl.id] })}
                     onCreate={(name) => s.updateTeacher(s.addTeacher(name), { placeIds: [pl.id] })}
                   />
-                  <div className="-mx-1 grid grid-cols-2 divide-x divide-slate-100 rounded-xl border border-slate-100">
+                  <DayTeachers value={pl.teachersByDay} hint={t("days.placeHint")} onChange={(teachersByDay) => s.updatePlace(pl.id, { teachersByDay })} />
+                  <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
                     <Checkbox label={t("places.outdoor")} hint={t("places.outdoorHint")} checked={pl.outdoor} onChange={(outdoor) => s.updatePlace(pl.id, { outdoor })} />
-                    <div className="flex items-center justify-between px-3" title={t("places.capacityHint")}>
+                    <div className="flex items-center justify-between px-3 py-1" title={t("places.capacityHint")}>
                       <span className="text-sm text-slate-700">{t("places.capacity")}</span>
                       <div className="flex items-center gap-1">
                         <IconButton label={t("common.less")} onClick={() => s.updatePlace(pl.id, { capacity: Math.max(1, pl.capacity - 1) })}>
                           <Minus size={14} />
                         </IconButton>
-                        <span className="w-4 text-center text-sm font-semibold">{pl.capacity}</span>
+                        <span className="min-w-4 text-center text-sm font-semibold">{pl.capacity}</span>
                         <IconButton label={t("common.more")} onClick={() => s.updatePlace(pl.id, { capacity: pl.capacity + 1 })}>
                           <Plus size={14} />
                         </IconButton>
                       </div>
                     </div>
+                    {pl.capacity >= MANY_CLASSES && (
+                      <p className="flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+                        <AlertTriangle size={14} className="shrink-0" /> {t("places.manyClasses", { count: pl.capacity })}
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center justify-between">
                     <SectionLabel>{t("places.availability")}</SectionLabel>
@@ -219,6 +240,7 @@ export function PlacesPage() {
                       <Button size="sm" variant="ghost" onClick={() => fillAll(pl, [])}>{t("places.clear")}</Button>
                     </div>
                   </div>
+                  <p className="px-1 text-xs text-slate-500">{t("places.availabilityHint", { count: pl.capacity })}</p>
                   <div className="touch-none">
                     <TimetableGrid
                       compact
@@ -235,16 +257,15 @@ export function PlacesPage() {
                       renderCell={(c, id) => {
                         if (c.closed) return null;
                         const segs = pl.availability[id] ?? [];
+                        const full = segs.length === SEGMENTS.length;
                         return (
-                          <div className="absolute inset-0 flex gap-px p-0.5" data-testid={`avail-${pl.id}-${id}`}>
-                            {SEGMENTS.map((seg) => (
-                              <div
-                                key={seg}
-                                className="flex-1 rounded-sm transition"
-                                style={{ background: segs.includes(seg) ? pl.color : "var(--color-slate-100)" }}
-                                title={`${t(segmentKey(seg))} (${SEGMENT_HINT[seg]})`}
-                              />
-                            ))}
+                          <div
+                            className="absolute inset-0 flex items-center justify-center overflow-hidden text-[11px] font-semibold leading-none text-slate-800"
+                            data-testid={`avail-${pl.id}-${id}`}
+                            style={full ? { background: pl.color, color: textOn(pl.color) } : segs.length ? { background: `color-mix(in srgb, ${pl.color} 35%, transparent)` } : undefined}
+                            title={segs.length ? `${segs.map((seg) => t(segmentKey(seg))).join(", ")} · ${t("places.atOnce", { count: pl.capacity })}` : t("places.never")}
+                          >
+                            {full ? t("places.year") : segmentsName(segs)}
                           </div>
                         );
                       }}

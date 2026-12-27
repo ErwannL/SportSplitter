@@ -42,6 +42,9 @@ export interface Level {
   perSession: boolean;
 }
 
+/** jour -> profs choisis ce jour-là (absent = tous) */
+export type DayTeachersMap = Record<string, string[]>;
+
 /** Une classe précise (6eA). */
 export interface SchoolClass {
   id: string;
@@ -74,6 +77,8 @@ export interface Sport {
   priority: boolean;
   barrette: boolean;
   placeIds: string[];
+  /** qui encadre ce sport, jour par jour */
+  teachersByDay?: DayTeachersMap;
 }
 
 export interface Place {
@@ -83,6 +88,8 @@ export interface Place {
   outdoor: boolean;
   capacity: number;
   availability: Record<string, Segment[]>;
+  /** qui est dans ce lieu, jour par jour */
+  teachersByDay?: DayTeachersMap;
 }
 
 export interface Settings {
@@ -139,7 +146,7 @@ export interface Placement {
 export interface Assignment {
   slotId: string;
   levelId: string;
-  /** seulement avec les emplois du temps des profs */
+  /** absent si le niveau n'a pas de classes nommées */
   classId?: string | null;
   period: Period;
   sportId: string;

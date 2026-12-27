@@ -5,37 +5,58 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Iterable
 from math import lcm
 
 from ortools.sat.python import cp_model
 
+from .grid import day_key
 from .messages import render
-from .schemas import PERIODS, Solution, Teacher, Violation, Workspace
+from .schemas import PERIODS, Place, Solution, Sport, Violation, Workspace
 
 
-def allowed_teachers(ws: Workspace, place_id: str) -> list[Teacher]:
-    """Professeurs qui peuvent être dans ce lieu (aucun lieu attribué = partout)."""
-    return [t for t in ws.teachers if not t.place_ids or place_id in t.place_ids]
+def designated(ws: Workspace, by_day: dict[str, list[str]], day: int) -> set[str]:
+    """Professeurs choisis pour ce jour (vide = aucun choix)."""
+    wanted = day_key(ws.timetable.days[day])  # type: ignore[union-attr]
+    known = {t.id for t in ws.teachers}
+    return {tid for name, ids in by_day.items() if day_key(name) == wanted for tid in ids if tid in known}
 
 
-def assign_all(ws: Workspace, solutions: list[Solution]) -> None:
-    """Affecte un professeur à chaque classe de chaque solution (sur place)."""
+def allowed_teachers(ws: Workspace, sport: Sport, place: Place, day: int) -> frozenset[str]:
+    """Professeurs qui peuvent faire ce sport dans ce lieu ce jour-là. Un professeur choisi pour le jour passe avant
+    les lieux attribués ; sans lieu attribué, un professeur peut aller partout."""
+    named = [ids for ids in (designated(ws, x.teachers_by_day, day) for x in (sport, place)) if ids]
+    if named:
+        return frozenset(set.intersection(*named))
+    return frozenset(t.id for t in ws.teachers if not t.place_ids or place.id in t.place_ids)
+
+
+def can_teach(ws: Workspace, who: Iterable[str], place_ids: list[str], sport: Sport, place: Place, day: int) -> bool:
+    """Avec un cours déjà attribué : ``who`` = les professeurs présents, ``place_ids`` = les lieux du professeur."""
+    named = [ids for ids in (designated(ws, x.teachers_by_day, day) for x in (sport, place)) if ids]
+    if named:
+        return all(ids & set(who) for ids in named)
+    return not place_ids or place.id in place_ids
+
+
+def assign_all(ws: Workspace, solutions: list[Solution], budget: float = 30.0) -> None:
+    """Affecte un professeur à chaque classe de chaque solution (sur place), en ``budget`` secondes environ."""
     if not ws.teachers:
         return
-    known: dict[tuple, dict] = {}  # beaucoup de solutions ne diffèrent que par le sport
-    for sol in solutions:
-        key = tuple((a.level_id, a.week, a.day, a.row, a.span, a.period, p.place_id, p.groups)
-                    for a in sol.assignments for p in a.placements)
-        if key not in known:
-            known[key] = _assign(ws, sol)
-        _apply(ws, sol, known[key])
+    deadline = time.monotonic() + budget
+    for i, sol in enumerate(solutions):
+        share = (deadline - time.monotonic()) / (len(solutions) - i)
+        _apply(ws, sol, _assign(ws, sol, max(0.2, min(1.0, share))))
 
 
-def _assign(ws: Workspace, sol: Solution) -> dict[tuple[int, int], list[str]]:
+def _assign(ws: Workspace, sol: Solution, limit: float) -> dict[tuple[int, int], list[str]]:
     """(affectation, placement) -> professeurs. Un professeur n'est jamais à deux endroits à la fois ; chaque niveau
     garde le moins de professeurs différents possible, et les heures sont réparties."""
     m = cp_model.CpModel()
     cycles = {lv.id: len(lv.cycle) for lv in ws.levels}
+    sports = {s.id: s for s in ws.sports}
+    places = {p.id: p for p in ws.places}
     weeks = lcm(*cycles.values())
     take: dict[tuple[int, int, str], cp_model.IntVar] = {}
     busy: dict[tuple, list] = {}
@@ -45,16 +66,16 @@ def _assign(ws: Workspace, sol: Solution) -> dict[tuple[int, int], list[str]]:
     for ai, a in enumerate(sol.assignments):
         for pi, pl in enumerate(a.placements):
             chosen = []
-            for t in allowed_teachers(ws, pl.place_id):
-                v = take[ai, pi, t.id] = m.new_bool_var("")
+            for tid in sorted(allowed_teachers(ws, sports[a.sport_id], places[pl.place_id], a.day)):
+                v = take[ai, pi, tid] = m.new_bool_var("")
                 chosen.append(v)
-                pair = follows.setdefault((a.level_id, t.id), m.new_bool_var(""))
+                pair = follows.setdefault((a.level_id, tid), m.new_bool_var(""))
                 m.add_implication(v, pair)
-                hours[t.id].append(a.minutes * len(PERIODS[a.period]) * v)
+                hours[tid].append(a.minutes * len(PERIODS[a.period]) * v)
                 for real in range(a.week, weeks, cycles[a.level_id]):
                     for r in range(a.row, a.row + a.span):
                         for seg in PERIODS[a.period]:
-                            busy.setdefault((t.id, real, a.day, r, seg), []).append(v)
+                            busy.setdefault((tid, real, a.day, r, seg), []).append(v)
             gap = m.new_int_var(0, pl.groups, "")
             m.add(sum(chosen) + gap == pl.groups)
             missing.append(gap)
@@ -65,7 +86,7 @@ def _assign(ws: Workspace, sol: Solution) -> dict[tuple[int, int], list[str]]:
         m.add(sum(terms) <= top)
     m.minimize(10**9 * sum(missing) + 10**7 * sum(follows.values()) + top)
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = 1.0
+    solver.parameters.max_time_in_seconds = limit
     solver.solve(m)
     out: dict[tuple[int, int], list[str]] = {}
     for (ai, pi, tid), v in take.items():

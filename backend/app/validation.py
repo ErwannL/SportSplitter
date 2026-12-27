@@ -6,6 +6,9 @@ from .grid import fmt_time, lesson_rows
 from .messages import issue
 from .schemas import Issue, Workspace
 
+MANY_CLASSES = 10  # au-delà, c'est sans doute un nombre d'élèves
+LONG_SESSION = 240  # minutes d'affilée
+
 
 def norm(name: str) -> str:
     return " ".join(name.strip().lower().split())
@@ -35,6 +38,10 @@ def validate(ws: Workspace) -> list[Issue]:
             continue
         if not fixed and not any(lv.cycle):
             issues.append(issue("level_no_session", target=lv.id, target_type="level", level=lv.name))
+        longest = max((m for week in lv.cycle for m in week), default=0)
+        if not fixed and longest >= LONG_SESSION:
+            issues.append(issue("session_long", severity="warning", target=lv.id, target_type="level", level=lv.name,
+                                duration=fmt_time(longest), half=fmt_time(longest // 2)))
         valid = [sid for sid in lv.sport_ids if sid in sports]
         if not valid:
             issues.append(issue("level_no_sport", target=lv.id, target_type="level", level=lv.name))
@@ -49,6 +56,9 @@ def validate(ws: Workspace) -> list[Issue]:
         if not any(pl.availability.values()):
             issues.append(issue("place_never_available", severity="warning", target=pl.id, target_type="place",
                                 place=pl.name))
+        if pl.capacity >= MANY_CLASSES:
+            issues.append(issue("capacity_high", severity="warning", target=pl.id, target_type="place",
+                                place=pl.name, count=pl.capacity))
 
     seen: set[str] = set()
     for lv in ws.levels:

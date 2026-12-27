@@ -3,12 +3,14 @@ import { Minus, Plus, X } from "lucide-react";
 import { useT } from "../prefs";
 import { IconButton } from "./ui";
 
-export const DURATIONS = [30, 60, 90, 120, 150, 180, 210, 240];
+/** Au quart d'heure : 30 min, 45 min, 1h, 1h15… 4h. */
+export const DURATIONS = Array.from({ length: 15 }, (_, i) => 30 + 15 * i);
 
 export const RHYTHM_PRESETS: { label: string; cycle: number[][] }[] = [
   { label: "1h", cycle: [[60]] },
   { label: "2h", cycle: [[120]] },
   { label: "2×2h30", cycle: [[150, 150]] },
+  { label: "2h / 2×2h", cycle: [[120], [120, 120]] },
   { label: "2h / 4h", cycle: [[120], [240]] },
   { label: "4×1h / 2×1h30 / –", cycle: [[60, 60, 60, 60], [90, 90], []] },
 ];

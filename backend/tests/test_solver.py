@@ -262,7 +262,7 @@ def test_priority_impossible_and_too_many():
 def test_priority_preferred():
     sp = [sport(x, ["gym"], priority=True) for x in "abcd"]
     res = solve(_choice(sp, priorityRequired=False, maxSolutions=3))
-    assert res.status == "ok" and not codes(diagnose(_choice(sp, priorityRequired=False)))
+    assert res.status == "ok" and codes(diagnose(_choice(sp, priorityRequired=False))) == {"sports_left"}
     assert all(len({x for v in s.plan["L"].values() for x in v}) == 3 for s in res.solutions)
     # prioritaire disponible seulement au T1 : placé au T1 quand c'est possible
     tt = grid(days=1, minutes=[60])

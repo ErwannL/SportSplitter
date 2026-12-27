@@ -35,11 +35,11 @@ describe("ClassesPage", () => {
     expect(screen.getByText(/Moins de sports/)).toBeInTheDocument();
     const six = within(document.getElementById("col-l6")!);
     const other = within(document.getElementById("col-lx")!);
-    await u.click(six.getByLabelText("Plus"));
+    await u.click(six.getAllByLabelText("Plus").at(-1)!);
     expect(ws().levels[0].groups).toBe(2);
-    expect(six.getByLabelText("Moins")).toBeEnabled();
-    expect(other.getByLabelText("Plus")).toBeDisabled();
-    await u.click(other.getByLabelText("Moins"));
+    expect(six.getAllByLabelText("Moins").at(-1)!).toBeEnabled();
+    expect(other.getAllByLabelText("Plus").at(-1)!).toBeDisabled();
+    await u.click(other.getAllByLabelText("Moins").at(-1)!);
     expect(ws().levels[1].groups).toBe(19);
     await u.click(six.getByText("2 sem."));
     expect(ws().levels[0].cycle).toEqual([[120], [120]]);

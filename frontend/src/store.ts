@@ -1,8 +1,9 @@
 import { create } from "zustand";
 import { api } from "./lib/api";
 import { placeColor } from "./lib/colors";
+import { regrid, type Step } from "./lib/grid";
 import { norm } from "./lib/readiness";
-import type { ImportReport, ImportResult, Issue, Level, Place, Preferences, SchoolClass, Settings, SolveResult, Sport, Teacher, Timetable, Workspace } from "./types";
+import type { DayTeachersMap, ImportReport, ImportResult, Issue, Level, Place, Preferences, SchoolClass, Settings, SolveResult, Sport, Teacher, Timetable, Workspace } from "./types";
 
 export const LEVEL_PRESETS: Record<string, string[]> = {
   Primaire: ["CP", "CE1", "CE2", "CM1", "CM2"],
@@ -121,6 +122,19 @@ export const hydrate = (ws: Partial<Workspace>): Workspace => ({
 let counter = 0;
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(counter++).toString(36)}`;
 
+/** Nom de classe libre : 6eA, 6eB… ou « Terminale A ». */
+export function nextClassName(level: string, taken: string[]): string {
+  const used = new Set(taken.map(norm));
+  const prefix = /\d(e|nde|re)?$/.test(level) ? level : `${level} `;
+  const name = (i: number) => prefix + (i < 26 ? String.fromCharCode(65 + i) : i + 1);
+  let i = 0;
+  while (used.has(norm(name(i)))) i++;
+  return name(i);
+}
+
+/** Nombre de classes d'un niveau ; sans classes nommées, celles qui ont EPS en même temps. */
+export const classCount = (ws: Workspace, lv: Level) => ws.classes.filter((c) => c.levelId === lv.id).length || lv.groups;
+
 type SaveState = "idle" | "saving" | "saved" | "offline";
 
 interface State {
@@ -138,6 +152,8 @@ interface State {
   /** Déconnexion : vide l'état en mémoire (la copie locale de l'utilisateur est gardée). */
   clear: () => void;
   setTimetable: (t: Timetable | null) => void;
+  /** Change la précision de la grille (quart d'heure, demi-heure, heure). */
+  setStep: (step: Step) => void;
   applyImport: (r: ImportResult) => void;
   closeReport: () => void;
   addTeacher: (name: string) => string;
@@ -145,6 +161,8 @@ interface State {
   removeTeacher: (id: string) => void;
   /** Crée la classe (ou retrouve celle du même nom) et la met dans ce niveau. */
   addClass: (name: string, levelId: string | null) => string;
+  /** Ajoute des classes au niveau, ou retire les dernières (jamais une classe qui a des cours). */
+  setClassCount: (levelId: string, count: number) => void;
   updateClass: (id: string, patch: Partial<SchoolClass>) => void;
   /** Supprime la classe et ses cours. */
   removeClass: (id: string) => void;
@@ -228,6 +246,7 @@ export const useStore = create<State>((set, get) => {
       set({ ws: emptyWorkspace(), loaded: false, sub: "", result: null, lastIssues: null, importReport: null, save: "idle" });
     },
 
+    setStep: (step) => mutate((ws) => regrid(ws, step)),
     setTimetable: (t) => mutate((ws) => ({ ...ws, timetable: t })),
 
     applyImport({ workspace, ...report }) {
@@ -247,7 +266,13 @@ export const useStore = create<State>((set, get) => {
     },
     updateTeacher: (id, patch) =>
       mutate((ws) => ({ ...ws, teachers: ws.teachers.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
-    removeTeacher: (id) => mutate((ws) => ({ ...ws, teachers: ws.teachers.filter((x) => x.id !== id) })),
+    removeTeacher: (id) => mutate((ws) => {
+      const without = <T extends { teachersByDay?: DayTeachersMap }>(x: T): T =>
+        x.teachersByDay
+          ? { ...x, teachersByDay: Object.fromEntries(Object.entries(x.teachersByDay).map(([d, ids]) => [d, ids.filter((t) => t !== id)])) }
+          : x;
+      return { ...ws, teachers: ws.teachers.filter((x) => x.id !== id), sports: ws.sports.map(without), places: ws.places.map(without) };
+    }),
 
     addClass(name, levelId) {
       const existing = get().ws.classes.find((c) => norm(c.name) === norm(name));
@@ -259,6 +284,20 @@ export const useStore = create<State>((set, get) => {
       mutate((ws) => ({ ...ws, classes: [...ws.classes, { id, name, levelId }] }));
       return id;
     },
+    setClassCount: (levelId, count) =>
+      mutate((ws) => {
+        const busy = new Set(ws.teachers.flatMap((x) => x.lessons.flatMap((l) => l.classIds)));
+        const level = ws.levels.find((l) => l.id === levelId)!;
+        let classes = ws.classes;
+        const members = () => classes.filter((c) => c.levelId === levelId);
+        while (members().length < count)
+          classes = [...classes, { id: newId("cls"), name: nextClassName(level.name, classes.map((c) => c.name)), levelId }];
+        const extra = members().length - count;
+        const spare = extra > 0 ? members().filter((c) => !busy.has(c.id)).slice(-extra) : [];
+        classes = classes.filter((c) => !spare.includes(c));
+        const groups = Math.min(level.groups, Math.max(1, members().length));
+        return { ...ws, classes, levels: ws.levels.map((l) => (l.id === levelId ? { ...l, groups } : l)) };
+      }),
     updateClass: (id, patch) =>
       mutate((ws) => ({ ...ws, classes: ws.classes.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
     removeClass: (id) =>
@@ -292,11 +331,15 @@ export const useStore = create<State>((set, get) => {
     updateLevel: (id, patch) =>
       mutate((ws) => ({ ...ws, levels: ws.levels.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
 
-    removeLevel: (id) => mutate((ws) => ({
-        ...ws,
-        levels: ws.levels.filter((l) => l.id !== id),
-        classes: ws.classes.map((c) => (c.levelId === id ? { ...c, levelId: null } : c)),
-      })),
+    removeLevel: (id) => mutate((ws) => {
+        const busy = new Set(ws.teachers.flatMap((x) => x.lessons.flatMap((l) => l.classIds)));
+        return {
+          ...ws,
+          levels: ws.levels.filter((l) => l.id !== id),
+          // une classe qui a des cours reste, sans niveau
+          classes: ws.classes.filter((c) => c.levelId !== id || busy.has(c.id)).map((c) => (c.levelId === id ? { ...c, levelId: null } : c)),
+        };
+      }),
 
     addSport(name) {
       const existing = get().ws.sports.find((s) => norm(s.name) === norm(name));

@@ -203,7 +203,7 @@ def _text_color(color: str) -> str:
 
 def cycle_length(ws: Workspace, a: Assignment, weeks: int) -> int:
     """Au bout de combien de semaines cette séance revient."""
-    if a.class_id:  # emplois du temps des professeurs : semaines A / B
+    if ws.preferences.scheduling == "fixed":  # emplois du temps des professeurs : semaines A / B
         return weeks
     return next(len(lv.cycle) for lv in ws.levels if lv.id == a.level_id)
 
@@ -279,12 +279,11 @@ def _write_grid(sheet, ws: Workspace, sol: Solution, segment: str, top: int, lan
 def _write_summary(sheet, ws: Workspace, sol: Solution, top: int = 1, lang: str = "fr") -> int:
     L = LABELS[lang]
     sports = {s.id: s.name for s in ws.sports}
-    fixed = ws.preferences.scheduling == "fixed"
-    # emplois du temps des professeurs : une ligne par classe, sinon une par niveau
+    # une ligne par classe nommée, sinon une par niveau
     levels = {lv.id: lv for lv in ws.levels}
-    lines = ([(c.name, levels[c.level_id], c.id) for c in ws.classes if c.id in sol.plan] if fixed
-             else [(lv.name, lv, lv.id) for lv in ws.levels if lv.id in sol.plan])
-    sheet.cell(top, 1, L["class"] if fixed else L["level"])
+    named = [(c.name, levels[c.level_id], c.id) for c in ws.classes if c.id in sol.plan]
+    lines = named + [(lv.name, lv, lv.id) for lv in ws.levels if lv.id in sol.plan]
+    sheet.cell(top, 1, L["class"] if named else L["level"])
     sheet.cell(top, 2, L["mode"])
     for i, p in enumerate(["T1 / S1 / P1", "T2 / S2 / P2", "T3 / P3", "P4"]):
         sheet.cell(top, 3 + i, p)
@@ -387,20 +386,20 @@ def export_solutions(ws: Workspace, sols: list[Solution], lang: str = "fr") -> b
     return buf.getvalue()
 
 
-def template_workbook(saturday: bool = False) -> bytes:
-    """Grille vide au pas de 30 min de 8h à 18h, pause de midi fermée ; samedi en option."""
+def template_workbook(saturday: bool = False, step: int = 30) -> bytes:
+    """Grille vide au pas de 30 ou 15 min de 8h à 18h, pause de midi fermée ; samedi en option."""
     wb = Workbook()
     sh = wb.active
     sh.title = "Emploi du temps"
     days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"] + (["Samedi"] if saturday else [])
     sh.append(["Heures", *days])
-    for start in range(8 * 60, 18 * 60, 30):
+    for start in range(8 * 60, 18 * 60, step):
         closed = "X" if 12 * 60 <= start < 13 * 60 else None
-        sh.append([f"{fmt_time(start)} - {fmt_time(start + 30)}", *[closed] * len(days)])
+        sh.append([f"{fmt_time(start)} - {fmt_time(start + step)}", *[closed] * len(days)])
     for c in range(1, len(days) + 2):
         sh.cell(1, c).fill, sh.cell(1, c).font = HEAD_FILL, HEAD_FONT
         sh.column_dimensions[get_column_letter(c)].width = 16
-    sh.cell(23, 1, "Grille des créneaux où l'EPS est possible, au pas de 30 min. Case vide = ouvert ; « X » ou "
+    sh.cell(600 // step + 3, 1, f"Grille des créneaux où l'EPS est possible, au pas de {step} min. Case vide = ouvert ; « X » ou "
                    "cellules fusionnées vides = fermé. Les heures de la première colonne donnent la durée des créneaux.")
     buf = io.BytesIO()
     wb.save(buf)

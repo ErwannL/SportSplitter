@@ -23,12 +23,14 @@ sports, séances le même jour, classes simultanées dans des lieux différents.
 
 from __future__ import annotations
 
+import random
+import time
 from dataclasses import dataclass, field
 from math import lcm
 
 from ortools.sat.python import cp_model
 
-from .fixed import solve_fixed
+from .fixed import MAX_VARIANTS, solve_fixed
 from .messages import issue, render
 from .schemas import (
     MODE_PERIODS,
@@ -39,10 +41,12 @@ from .schemas import (
     Placement,
     Solution,
     SolveResult,
+    Sport,
     Violation,
     Workspace,
 )
 from .teachers import allowed_teachers, assign_all
+from .units import join, join_issues, split
 from .validation import blocking, validate
 
 
@@ -101,10 +105,12 @@ def sessions(ws: Workspace) -> list[Session]:
     return out
 
 
-def _available(ws: Workspace, place_ids: list[str], cand: Candidate, period: str) -> bool:
-    places = {p.id: p for p in ws.places}
-    return any(all(seg in places[pid].availability.get(sid, []) for sid in cand.slots for seg in PERIODS[period])
-               for pid in place_ids if pid in places)
+def _available(ws: Workspace, lv: Level, sp: Sport, cand: Candidate, period: str) -> bool:
+    """Un lieu du sport est-il libre (et encadré, si des professeurs sont saisis) sur tout ce créneau ?"""
+    need = lv.groups if sp.barrette else 1
+    return any(all(seg in pl.availability.get(sid, []) for sid in cand.slots for seg in PERIODS[period])
+               and (not ws.teachers or len(allowed_teachers(ws, sp, pl, cand.day)) >= need)
+               for pl in ws.places if pl.id in sp.place_ids)
 
 
 def fill_cost(ws: Workspace, cand: Candidate) -> int:
@@ -126,10 +132,10 @@ def activity_count(lv: Level) -> int:
     return max(1, *(len(week) for week in lv.cycle)) if lv.per_session else 1
 
 
-def possible_in(ws: Workspace, lv: Level, place_ids: list[str], mine: list[Session], period: str) -> bool:
+def possible_in(ws: Workspace, lv: Level, sp: Sport, mine: list[Session], period: str) -> bool:
     """Le sport tient-il dans cette période ? (à toutes les séances, ou à au moins une si elles diffèrent)"""
     some = any if lv.per_session else all
-    return some(any(_available(ws, place_ids, c, period) for c in q.candidates) for q in mine)
+    return some(any(_available(ws, lv, sp, c, period) for c in q.candidates) for q in mine)
 
 
 def usable(ws: Workspace, lv: Level, sp, mine: list[Session]) -> bool:
@@ -144,7 +150,48 @@ def usable(ws: Workspace, lv: Level, sp, mine: list[Session]) -> bool:
         return False  # aucun lieu ne peut accueillir toutes les classes ensemble
     if not sp.barrette and lv.groups > 1 and cfg.separate_places_rule == "hard" and len(known) < lv.groups:
         return False
-    return any(possible_in(ws, lv, known, mine, p) for p in MODE_PERIODS[lv.mode])
+    return any(possible_in(ws, lv, sp, mine, p) for p in MODE_PERIODS[lv.mode])
+
+
+def room_for(ws: Workspace, lv: Level, sp: Sport, mine: list[Session]) -> int:
+    """Nombre maximal de classes de ce niveau qui peuvent faire ce sport dans l'année (borne haute)."""
+    shortest = min((q for q in mine if q.minutes), key=lambda q: q.minutes)
+    total = 0
+    for pl in ws.places:
+        if pl.id not in sp.place_ids:
+            continue
+        for period in MODE_PERIODS[lv.mode]:
+            free = {c.day: -1 for c in shortest.candidates}  # jour -> dernière ligne prise
+            for c in shortest.candidates:  # triés par heure : on enchaîne les séances sans chevauchement
+                if c.row <= free[c.day] or not all(seg in pl.availability.get(sid, []) for sid in c.slots
+                                                   for seg in PERIODS[period]):
+                    continue
+                free[c.day] = c.row + c.span - 1
+                total += min(pl.capacity, len(allowed_teachers(ws, sp, pl, c.day)) if ws.teachers else pl.capacity)
+    return total * len(lv.cycle)
+
+
+def _crowded(ws: Workspace, all_sessions: list[Session]) -> list[Issue]:
+    """Sports que toutes les classes d'un niveau doivent faire alors que leurs lieux n'ont pas assez de créneaux."""
+    cfg = ws.settings
+    sports = {s.id: s for s in ws.sports}
+    out = []
+    for lv in distinct(ws):
+        mine = [q for q in all_sessions if q.level.id == lv.id]
+        useful = [sports[s] for s in dict.fromkeys(lv.sport_ids) if s in sports and usable(ws, lv, sports[s], mine)]
+        everyone = len(useful) <= len(MODE_PERIODS[lv.mode]) * activity_count(lv)
+        classes = sum(x.groups for x in ws.levels if x.name == lv.name)
+        for sp in useful:
+            room = room_for(ws, lv, sp, mine)
+            if (everyone or (sp.priority and cfg.priority_required)) and room < classes:
+                out.append(issue("sport_too_small", target=sp.id, target_type="sport", sport=sp.name, level=lv.name,
+                                 count=room, need=classes))
+    return out
+
+
+def distinct(ws: Workspace) -> list[Level]:
+    """Un seul exemplaire des unités identiques (classes d'un même niveau) : le verdict est le même pour toutes."""
+    return list({lv.model_dump_json(exclude={"id"}): lv for lv in reversed(ws.levels)}.values())[::-1]
 
 
 def diagnose(ws: Workspace) -> list[Issue]:
@@ -153,7 +200,7 @@ def diagnose(ws: Workspace) -> list[Issue]:
     issues: list[Issue] = []
     sports = {s.id: s for s in ws.sports}
     all_sessions = sessions(ws)
-    for lv in ws.levels:
+    for lv in distinct(ws):
         mine = [q for q in all_sessions if q.level.id == lv.id]
         periods = MODE_PERIODS[lv.mode]
         needed = len(periods) * activity_count(lv)
@@ -177,10 +224,11 @@ def diagnose(ws: Workspace) -> list[Issue]:
         if any(not q.candidates for q in mine):
             continue
         usable: set[str] = set()
+        playable = 0
         for sp in lsports:
             if sp.barrette and lv.groups < cfg.barrette_min_groups:
                 issues.append(issue("barrette_single", severity="warning", target=sp.id, target_type="sport",
-                                    sport=sp.name, level=lv.name, min=cfg.barrette_min_groups))
+                                    sport=sp.name, level=lv.name, min=cfg.barrette_min_groups, count=lv.groups))
                 continue
             caps = [p.capacity for p in ws.places if p.id in sp.place_ids]
             if sp.barrette and max(caps, default=0) < lv.groups:
@@ -192,8 +240,9 @@ def diagnose(ws: Workspace) -> list[Issue]:
                 issues.append(issue("separate_impossible", severity="warning", target=sp.id, target_type="sport",
                                     sport=sp.name, level=lv.name, count=lv.groups))
                 continue
-            possible = [p for p in periods if possible_in(ws, lv, sp.place_ids, mine, p)]
+            possible = [p for p in periods if possible_in(ws, lv, sp, mine, p)]
             usable.update(possible)
+            playable += bool(possible)
             if sp.priority and cfg.priority_required and not possible:
                 issues.append(issue("priority_impossible", target=sp.id, target_type="sport",
                                     sport=sp.name, level=lv.name))
@@ -201,10 +250,13 @@ def diagnose(ws: Workspace) -> list[Issue]:
                 if p not in possible:
                     issues.append(issue("sport_period_unavailable", severity="warning", target=sp.id,
                                         target_type="sport", sport=sp.name, level=lv.name, period=p))
+        if playable > needed:
+            issues.append(issue("sports_left", severity="warning", target=lv.id, target_type="level",
+                                level=lv.name, count=playable, periods=needed))
         if len(usable) < len(periods):
             issues.append(issue("level_blocked", target=lv.id, target_type="level",
                                 level=lv.name, count=len(periods) - len(usable)))
-    return issues
+    return issues if blocking(issues) else issues + _crowded(ws, all_sessions)
 
 
 class _Model:
@@ -324,6 +376,8 @@ class _Model:
                         m.add(v >= used)
                     self.v[lv.id, p] = v
 
+        self._interchangeable()
+
         # capacité des lieux : par semaine réelle du cycle commun, cellule et segment de l'année
         self.load: dict[tuple, list] = {}
         for (qi, ci, p, pid), n in self.u.items():
@@ -333,16 +387,8 @@ class _Model:
                 for cell in q.candidates[ci].cells:
                     for seg in PERIODS[p]:
                         self.load.setdefault((pid, real, cell, seg), []).append((n, q.level.name))
-        # professeurs : jamais plus de classes en même temps que de professeurs, au total et lieu par lieu
         if ws.teachers:
-            busy: dict[tuple, list] = {}
-            for (pid, *when), terms in self.load.items():
-                here = len(allowed_teachers(ws, pid))
-                if here < places[pid].capacity:
-                    m.add(sum(n for n, _ in terms) <= here)
-                busy.setdefault(tuple(when), []).extend(n for n, _ in terms)
-            for terms in busy.values():
-                m.add(sum(terms) <= len(ws.teachers))
+            self._teachers()
         # en mode diagnostic, la capacité peut être dépassée (dépassement minimisé)
         self.overflow: dict[tuple, cp_model.IntVar] = {}
         for key, terms in self.load.items():
@@ -357,6 +403,67 @@ class _Model:
         self.sep_count = sum(self.sep)
         self.prio_count = sum(self.prio_used)
         self.fill = sum(fill_cost(ws, self.sessions[qi].candidates[ci]) * var for (qi, ci), var in self.y.items())
+
+    def _interchangeable(self) -> None:
+        """Classes d'un même niveau : on les range par horaire, sinon le solveur essaie toutes les permutations."""
+        first: dict[str, int] = {}
+        for qi, q in enumerate(self.sessions):
+            first.setdefault(q.level.id, qi)
+        last: dict[str, int] = {}
+        for lv in self.ws.levels:
+            qi, kind = first[lv.id], lv.model_dump_json(exclude={"id"})
+            if kind in last:
+                before = last[kind]
+                span = range(len(self.sessions[qi].candidates))
+                self.m.add(sum(ci * self.y[before, ci] for ci in span) <= sum(ci * self.y[qi, ci] for ci in span))
+            last[kind] = qi
+
+    def _teachers(self) -> None:
+        """À tout moment, chaque classe doit pouvoir avoir son professeur. ``needs`` : classes à encadrer et qui peut
+        le faire ; pour tout groupe de professeurs, les classes qui ne dépendent que d'eux ne sont jamais plus
+        nombreuses qu'eux (théorème de Hall)."""
+        ws, m = self.ws, self.m
+        sports = {s.id: s for s in ws.sports}
+        rights: dict[tuple[str, str, int], frozenset[str]] = {}
+        needs: dict[tuple, list] = {}
+        for (qi, ci, p, pid), n in self.u.items():
+            q = self.sessions[qi]
+            cand, k = q.candidates[ci], activity(q.level, q.index)
+            by_right: dict[frozenset[str], list] = {}
+            for sid in dict.fromkeys(q.level.sport_ids):
+                x = self.x.get((q.level.id, p, k, sid))
+                if x is None or pid not in sports[sid].place_ids:
+                    continue
+                key = (sid, pid, cand.day)
+                if key not in rights:
+                    rights[key] = allowed_teachers(ws, sports[sid], self.places[pid], cand.day)
+                by_right.setdefault(rights[key], []).append(x)
+            for who, xs in by_right.items():
+                part = n
+                if len(by_right) > 1:  # les professeurs possibles dépendent du sport choisi
+                    part = m.new_int_var(0, q.level.groups, "")
+                    m.add(part >= n - q.level.groups * (1 - sum(xs)))
+                for real in range(q.week, self.weeks, len(q.level.cycle)):
+                    for cell in cand.cells:
+                        for seg in PERIODS[p]:
+                            needs.setdefault((real, cell, seg), []).append((who, part, q.level.groups))
+        done: set[tuple] = set()
+        for terms in needs.values():
+            family = {who for who, _, _ in terms}
+            for who in list(family):  # réunions deux à deux, et tout le monde
+                family |= {who | other for other in list(family)} if len(family) < 32 else set()
+            family.add(frozenset(t.id for t in ws.teachers))
+            for group in family:
+                mine = [(part, size) for who, part, size in terms if who <= group]
+                sig = (len(group), *sorted({part.index for part, _ in mine}))
+                if sum(size for _, size in mine) > len(group) and sig not in done:
+                    done.add(sig)
+                    m.add(sum(part for part, _ in mine) <= len(group))
+
+    def owned(self) -> list[tuple[str, cp_model.IntVar]]:
+        """(niveau, variable de choix) : sports, horaires et lieux."""
+        return ([(key[0], v) for key, v in self.x.items()]
+                + [(self.sessions[key[0]].level.id, v) for d in (self.y, self.u) for key, v in d.items()])
 
     def extract(self, solver, index: int) -> Solution:
         plan: dict[str, dict[str, list[str]]] = {}
@@ -395,92 +502,110 @@ class _Model:
                         violations=violations)
 
 
-class _Collector(cp_model.CpSolverSolutionCallback):
-    def __init__(self, model: _Model, limit: int):
-        super().__init__()
-        self.model, self.limit = model, limit
-        self.solutions: list[Solution] = []
-        self.seen: set[tuple] = set()
-        self.truncated = False
-
-    def on_solution_callback(self):
-        sol = self.model.extract(self, len(self.solutions))
-        key = tuple(sorted((a.level_id, a.week, a.day, a.row, a.span, a.period, a.sport_id,
-                            tuple(sorted((p.place_id, p.groups) for p in a.placements)))
-                           for a in sol.assignments))
-        if key in self.seen:  # pragma: no cover - dépend de l'ordre d'exploration du solveur
-            return
-        self.seen.add(key)
-        self.solutions.append(sol)
-        if len(self.solutions) >= self.limit:
-            self.truncated = True
-            self.stop_search()
+def _run(m: cp_model.CpModel, limit: float, seed: int = 0, gap: float = 0.0) -> cp_model.CpSolver | None:
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = max(0.1, limit)
+    solver.parameters.random_seed = seed
+    solver.parameters.relative_gap_limit = gap
+    return solver if solver.solve(m) in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None
 
 
-def _optimum(ws: Workspace) -> tuple[int, int, int, int, dict] | None:
+def _hint(model: _Model, solver: cp_model.CpSolver) -> None:
+    """Repart du dernier planning trouvé."""
+    model.m.clear_hints()
+    for var in [*model.x.values(), *model.y.values(), *model.u.values()]:
+        model.m.add_hint(var, solver.value(var))
+
+
+def _optimum(ws: Workspace) -> tuple[_Model, cp_model.CpSolver, int, int] | None:
     """Optimum lexicographique : écarts d'hiver, lieux partagés, sports prioritaires placés, puis sens de remplissage."""
     model = _Model(ws)
     big = len(model.prio_used) + 1
     bigger = big * (len(model.sep) + 1)
     model.m.minimize(model.winter_count * bigger + model.sep_count * big - model.prio_count)
-    solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = ws.settings.time_limit
-    if solver.solve(model.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+    solver = _run(model.m, ws.settings.time_limit)
+    if solver is None:
         return None
-    winter, sep, prio = (int(solver.value(model.winter_count)), int(solver.value(model.sep_count)),
-                         int(solver.value(model.prio_count)))
-    model.m.add(model.winter_count == winter)
-    model.m.add(model.sep_count == sep)
-    model.m.add(model.prio_count == prio)
-    model.m.minimize(model.fill)
-    solver.solve(model.m)
-    hint = {key: solver.value(var) for key, var in model.y.items()}
-    return winter, sep, prio, int(solver.value(model.fill)), hint
+    winter, sep = int(solver.value(model.winter_count)), int(solver.value(model.sep_count))
+    for count in (model.winter_count, model.sep_count, model.prio_count):
+        model.m.add(count == int(solver.value(count)))
+    return model, solver, winter, sep
 
 
-def _enumerate(ws: Workspace, winter: int, sep: int, prio: int, fill: int, hint: dict) -> _Collector:
-    model = _Model(ws)
-    for key, value in hint.items():  # part du meilleur placement trouvé
-        model.m.add_hint(model.y[key], value)
-    model.m.add(model.winter_count == winter)
-    model.m.add(model.sep_count == sep)
-    model.m.add(model.prio_count == prio)
+def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution], bool]:
+    """Le meilleur planning, puis d'autres de même qualité, volontairement différents les uns des autres."""
+    ws, m = model.ws, model.m
+    limit = ws.settings.time_limit
+    _hint(model, solver)
+    m.minimize(model.fill)
+    solver = _run(m, limit / 2, gap=0.0 if len(ws.levels) <= 4 else 0.02) or solver  # sans mieux, on garde le premier planning
+    solutions = [model.extract(solver, 0)]
+    seen = {_key(solutions[0])}
     # autour du meilleur remplissage : chaque séance peut s'en écarter d'environ un jour
-    model.m.add(model.fill <= fill + len(model.sessions) * len(ws.timetable.rows))  # type: ignore[union-attr]
-    solver = cp_model.CpSolver()
-    solver.parameters.enumerate_all_solutions = True
-    solver.parameters.max_time_in_seconds = ws.settings.time_limit
-    col = _Collector(model, ws.settings.max_solutions)
-    solver.solve(model.m, col)
-    col.solutions.sort(key=lambda sol: sol.fill_cost)
-    for i, sol in enumerate(col.solutions):
+    m.add(model.fill <= int(solver.value(model.fill)) + len(model.sessions) * len(ws.timetable.rows))  # type: ignore[union-attr]
+    wanted = min(ws.settings.max_solutions, MAX_VARIANTS)
+    rng = random.Random(1)
+    deadline, repeats = time.monotonic() + limit / 2, 0
+    while len(solutions) < wanted and repeats < 5 and time.monotonic() < deadline:
+        # on rebat les cartes de quelques niveaux ou groupes de classes à la fois : rapide même avec 20 classes
+        free = set(rng.sample([lv.id for lv in ws.levels], min(4, len(ws.levels))))
+        _hint(model, solver)
+        trial = m.clone()
+        trial.minimize(sum(rng.randint(0, 20) * v for v in [*model.x.values(), *model.y.values()]))
+        for owner, var in model.owned():
+            if owner not in free:
+                trial.add(var == solver.value(var))
+        found = _run(trial, min(2.0, deadline - time.monotonic()), len(solutions))
+        sol = model.extract(found, 0) if found else None
+        if found is None or _key(sol) in seen:
+            repeats += 1
+            continue
+        solver = found
+        seen.add(_key(sol))
+        solutions.append(sol)
+    solutions.sort(key=lambda x: x.fill_cost)
+    for i, sol in enumerate(solutions):
         sol.index = i
-    return col
+    return solutions, len(solutions) >= wanted
+
+
+def _key(sol: Solution) -> tuple:
+    return tuple(sorted((a.level_id, a.week, a.day, a.row, a.span, a.period, a.sport_id,
+                         tuple(sorted((p.place_id, p.groups) for p in a.placements))) for a in sol.assignments))
+
+
+def _possible(ws: Workspace, limit: float) -> bool | None:
+    """Un planning existe-t-il ? None si le temps a manqué pour le savoir."""
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = max(0.5, limit)
+    return {cp_model.OPTIMAL: True, cp_model.FEASIBLE: True, cp_model.INFEASIBLE: False}.get(
+        solver.solve(_Model(ws).m))
 
 
 def explain(ws: Workspace) -> list[Issue]:
     """Pourquoi aucun planning n'existe : niveau impossible seul, ou lieu surchargé (qui, où, quand)."""
     out: list[Issue] = []
-    for lv in ws.levels:
+    pause = ws.settings.time_limit / 10  # un diagnostic rapide : sans preuve, on ne conclut pas
+    for lv in distinct(ws):
         alone = ws.model_copy(update={"levels": [lv], "teachers": []})
-        if _optimum(alone) is None:
+        if _possible(alone, pause) is False:
             out.append(issue("level_alone_impossible", target=lv.id, target_type="level", level=lv.name))
     if out:
         return out
     # possible sans les professeurs : ce sont eux qui manquent
-    if ws.teachers and _optimum(ws.model_copy(update={"teachers": []})) is not None:
+    if ws.teachers and _possible(ws.model_copy(update={"teachers": []}), pause * 3):
         return [issue("not_enough_teachers", target_type="teacher", count=len(ws.teachers))]
 
     ws = ws.model_copy(update={"teachers": []})
     model = _Model(ws, soft_capacity=True)
     model.m.minimize(sum(model.overflow.values()))
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = ws.settings.time_limit
+    solver.parameters.max_time_in_seconds = ws.settings.time_limit / 2
     solver.parameters.num_workers = 1  # diagnostic reproductible
     # chaque niveau est faisable seul et seule la capacité relie les niveaux : ce modèle n'échoue qu'en cas de
     # temps de calcul dépassé
     if solver.solve(model.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):  # pragma: no cover
-        return [issue("no_solution", target_type="place")]
+        return [issue("too_long", target_type="level")]
     tt = ws.timetable
     seg_fr = {"Q1": "sept–nov", "Q2": "déc–janv", "Q3": "févr–mars", "Q4": "avr–juin"}
     seen: dict[str, Issue] = {}
@@ -493,7 +618,8 @@ def explain(ws: Workspace) -> list[Issue]:
         seen[pid] = issue("place_overloaded", target=pid, target_type="place", place=place.name,
                           levels=", ".join(levels), day=tt.days[day], time=tt.rows[row].start,  # type: ignore[union-attr]
                           segment=seg_fr[seg], capacity=place.capacity, sports=", ".join(sports))
-    return list(seen.values()) or [issue("no_solution", target_type="place")]
+    # aucun lieu surchargé : un planning existe, c'est le temps de calcul qui a manqué
+    return list(seen.values()) or [issue("too_long", target_type="level")]
 
 
 def solve(ws: Workspace) -> SolveResult:
@@ -503,28 +629,35 @@ def solve(ws: Workspace) -> SolveResult:
     if ws.preferences.scheduling == "fixed":
         return solve_fixed(ws, issues)
 
+    ws, units = split(ws)
+
+    def failed(found: list[Issue]) -> SolveResult:
+        return SolveResult(status="infeasible", issues=join_issues(units, issues + found))
+
     diag = diagnose(ws)
     if blocking(diag):
-        return SolveResult(status="infeasible", issues=issues + diag)
+        return failed(diag)
 
     best = _optimum(ws)
     if best is None:
-        return SolveResult(status="infeasible", issues=issues + diag + explain(ws))
+        return failed(diag + explain(ws))
 
-    winter, sep, prio, fill, hint = best
+    model, solver, winter, sep = best
     cfg = ws.settings
     limits = []
-    if winter > cfg.max_winter_violations:
+    # les limites se comptent par niveau : avec des classes nommées, les écarts sont seulement signalés
+    if winter > cfg.max_winter_violations and not units:
         limits.append(issue("winter_limit", target_type="place", count=winter, max=cfg.max_winter_violations))
-    if sep > cfg.max_separate_violations:
+    if sep > cfg.max_separate_violations and not units:
         limits.append(issue("separate_limit", target_type="place", count=sep, max=cfg.max_separate_violations))
     if limits:
-        return SolveResult(status="infeasible", issues=issues + limits)
+        return failed(limits)
 
-    col = _enumerate(ws, winter, sep, prio, fill, hint)
-    assign_all(ws, col.solutions)
+    solutions, truncated = _variants(model, solver)
+    assign_all(ws, solutions, cfg.time_limit / 4)
+    join(units, solutions)
     issues = issues + diag  # avertissements : sports ignorés car impossibles, etc.
     if winter or sep:
         issues = issues + [issue("relaxed", severity="warning", count=winter + sep)]
-    return SolveResult(status="relaxed" if winter or sep else "ok", solutions=col.solutions,
-                       totalFound=len(col.solutions), truncated=col.truncated, issues=issues)
+    return SolveResult(status="relaxed" if winter or sep else "ok", solutions=solutions,
+                       totalFound=len(solutions), truncated=truncated, issues=join_issues(units, issues))

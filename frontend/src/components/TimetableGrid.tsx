@@ -28,7 +28,9 @@ export function TimetableGrid({
   dim,
 }: Props) {
   const t = useT();
-  const rowH = compact ? "minmax(2.75rem, auto)" : "minmax(5rem, auto)";
+  // une grille au quart d'heure a 40 lignes : lignes plus basses, heure de fin masquée
+  const dense = timetable.rows.length > 24;
+  const rowH = `minmax(${compact ? (dense ? "1.5rem" : "2.75rem") : dense ? "2rem" : "5rem"}, auto)`;
   return (
     <div
       className={clsx("grid overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 text-sm select-none", dim && "opacity-40")}
@@ -45,9 +47,9 @@ export function TimetableGrid({
         </div>
       ))}
       {timetable.rows.map((r, i) => (
-        <div key={i} style={{ gridRow: i + 2, gridColumn: 1 }} className="flex flex-col justify-between bg-slate-50 px-2 py-1.5 text-xs text-slate-500">
+        <div key={i} style={{ gridRow: i + 2, gridColumn: 1 }} className={clsx("flex flex-col justify-between bg-slate-50 px-2 text-xs text-slate-500", dense ? "py-0.5" : "py-1.5")}>
           <span className="font-semibold text-slate-700">{r.start || r.label}</span>
-          {!compact && r.end && <span>{r.end}</span>}
+          {!compact && !dense && r.end && <span>{r.end}</span>}
         </div>
       ))}
       {timetable.cells.map((c) => {

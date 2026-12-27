@@ -31,19 +31,20 @@ Deux façons de travailler, au choix dans **Profs** (« Qui fixe les horaires ? 
 
 Dans les deux cas, on peut **attribuer des lieux à un professeur** : il n'est alors placé que là.
 
-1. **Planning** : import des emplois du temps des professeurs (autant de fichiers que voulu, d'un coup) ou d'une grille vide des créneaux. Avec une grille vide, cliquez sur une case pour l'ouvrir ou la fermer.
+1. **Planning** : import des emplois du temps des professeurs (autant de fichiers que voulu, d'un coup) ou d'une grille vide des créneaux. Avec une grille vide, cliquez sur une case pour l'ouvrir ou la fermer, et choisissez la **précision** (15 min, 30 min ou 1 h) : changer de précision garde les fermetures, les disponibilités et les cours.
 2. **Classes** : niveaux libres (6e, Terminale, L1… ou n'importe quel nom), avec :
    * un **rythme** sur 1 à 4 semaines, par exemple 1h par semaine, 2×2h30, 2h puis 4h en alternance, ou 4×1h / 2×1h30 / rien ;
-   * le nombre de **classes en même temps** ;
+   * le **nombre de classes** (10 classes de 6e, 5 de 5e…), avec leurs noms : chacune a son propre planning ;
+   * le nombre de **classes en même temps** (2 ou plus pour une barrette) ;
    * l'année en 3 trimestres, 2 semestres ou **4 périodes**, et les sports ;
    * **une activité différente par séance** (sinon, la même activité à toutes les séances de la semaine).
 
-   Au collège, les règles habituelles sont déjà réglées : 6e par trimestre avec une activité par séance (6 dans l'année) ; 5e, 4e et 3e avec la même activité aux deux séances et 4 activités dans l'année. Avec les emplois du temps des profs, le rythme et le nombre de classes sont remplacés par la liste des classes du niveau.
-3. **Sports** : *prioritaire* (toujours placé), *barrette* (les classes simultanées du niveau ensemble dans un lieu) et lieux possibles.
-4. **Lieux** : couleur, extérieur ou non, capacité (nombre de classes en même temps), disponibilités peintes sur la grille par période.
+   Au collège, les règles habituelles sont déjà réglées : 6e par trimestre avec une activité par séance (6 dans l'année) ; 5e, 4e et 3e avec la même activité aux deux séances et 4 activités dans l'année. Avec les emplois du temps des profs, le rythme est remplacé par la liste des classes du niveau.
+3. **Sports** : *prioritaire* (toujours placé), *barrette* (les classes simultanées du niveau ensemble dans un lieu), lieux possibles et **prof par jour** (la natation : prof A le lundi, prof B le mercredi ; un jour vide reste ouvert à tous).
+4. **Lieux** : couleur, extérieur ou non, nombre de **classes à la fois** (pas d'élèves), prof par jour, et disponibilités peintes sur la grille : chaque case dit en toutes lettres quand le lieu est libre (Année, T1, T2, S1…).
 5. **Profs** : lieux attribués (aussi depuis la page Lieux), et cours de chacun, modifiables à la souris (une classe, ou plusieurs ensemble, toutes les semaines ou une sur deux).
 6. Le bouton **Générer** se débloque quand tout est configuré.
-7. L'algorithme place les séances (sauf si les horaires viennent des profs), choisit le sport de chaque période et le lieu de chaque séance. Il énumère les solutions (200 au maximum par défaut). Si aucune n'existe, il propose les meilleurs compromis et indique la règle non respectée. Vous pouvez parcourir les solutions, semaine par semaine du cycle, puis télécharger la meilleure, celle affichée ou toutes (Excel).
+7. L'algorithme place les séances (sauf si les horaires viennent des profs), choisit le sport de chaque période et le lieu de chaque séance. Il rend le meilleur planning puis des variantes vraiment différentes (30 au maximum). Si aucune n'existe, il propose les meilleurs compromis et indique la règle non respectée. Vous pouvez parcourir les solutions, semaine par semaine du cycle, puis télécharger la meilleure, celle affichée ou toutes (Excel).
 8. Le résultat se filtre par professeur, classe ou lieu ; le tableau **Qui est où** donne jour, heure, professeur, classe, sport et lieu. L'Excel contient aussi une feuille « Qui est où » et une feuille par professeur.
 
 ## Interface
@@ -102,9 +103,9 @@ Un modèle est téléchargeable dans **Profs**.
 | 9h - 10h |       | X     |          |   |
 
 * Première ligne : jours. Première colonne : créneaux avec heure de début et de fin (`8h - 9h`, `8h30 - 10h`, `08:00-09:00`), qui donnent la durée de chaque créneau.
-* Une séance occupe des créneaux contigus d'un même jour dont la durée totale vaut la durée de la séance. Pour des séances de 1h30, utilisez des créneaux de 30 min ou de 1h30.
+* Une séance occupe des créneaux contigus d'un même jour dont la durée totale vaut la durée de la séance. Les heures au quart d'heure (`8h15 - 9h10`) sont acceptées. Pour des séances de 1h15 ou 1h45, passez la grille à 15 min.
 * Une case vide est ouverte. Une case marquée `X` ou `fermé`, ou une cellule fusionnée vide, est fermée. Dans l'appli, un clic ouvre ou ferme une case (un bloc fusionné rouvert est redécoupé en créneaux).
-* Le modèle téléchargeable va de 8h à 18h au pas de 30 min, midi fermé ; la colonne Samedi est ajoutée si « Cours le samedi » est activé dans Configuration.
+* Le modèle téléchargeable va de 8h à 18h au pas de 30 min ou de 15 min, midi fermé ; la colonne Samedi est ajoutée si « Cours le samedi » est activé dans Configuration.
 
 ## Modèle de l'année
 
@@ -123,11 +124,12 @@ L'année est découpée en 4 segments : Sept–Nov (T1/S1/P1), Déc–Janv (T2/S
 | Capacité du lieu sur chaque créneau, chaque segment et chaque semaine réelle du cycle commun | stricte |
 | Barrette : au moins 2 classes simultanées, toutes dans le même lieu | stricte |
 | Un professeur n'a jamais deux séances en même temps et ne va que dans ses lieux, s'il en a | stricte |
+| Le prof choisi pour un sport ou un lieu un jour donné l'encadre ce jour-là (ce choix passe avant les lieux attribués) | stricte |
 | Pas de lieu extérieur en hiver | réglable : souple (écarts limités, 1 par défaut), stricte ou ignorée |
 
 ## Structure
 
 ```
-backend/   FastAPI, solveurs CP-SAT (app/solver.py : place les séances ; app/fixed.py : horaires des profs), import des profs (app/teachers_io.py), import/export Excel, tests pytest
+backend/   FastAPI, solveurs CP-SAT (app/solver.py : place les séances ; app/fixed.py : horaires des profs ; app/units.py : classes d'un niveau), import des profs (app/teachers_io.py), import/export Excel, tests pytest
 frontend/  React + TypeScript + Tailwind + Zustand, tests vitest
 ```

@@ -250,7 +250,7 @@ describe("PlanningPage : avertissements du résultat", () => {
     renderAt(<PlanningPage />);
     expect(screen.getByText("1 avertissement(s) à vérifier")).toBeInTheDocument();
     expect(screen.getByText(/aucun de ses lieux n'accueille 2 classes/)).toBeInTheDocument();
-    expect(screen.getByText(/passez « Classes » à 2/)).toBeInTheDocument();
+    expect(screen.getByText(/passez « Classes à la fois » à 2/)).toBeInTheDocument();
   });
 });
 

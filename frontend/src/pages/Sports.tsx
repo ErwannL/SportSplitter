@@ -1,5 +1,6 @@
 import { Volleyball } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
+import { DayTeachers } from "../components/DayTeachers";
 import { TabIssues } from "../components/IssueList";
 import { useT } from "../prefs";
 import { useStore } from "../store";
@@ -35,7 +36,7 @@ export function SportsPage() {
                 key={sp.id}
                 id={sp.id}
                 title={sp.name}
-                width="w-64"
+                width="w-72"
                 accent={sp.priority ? "#4f46e5" : "#cbd5e1"}
                 onRename={(name) => s.updateSport(sp.id, { name })}
                 onDelete={() => s.removeSport(sp.id)}
@@ -72,6 +73,7 @@ export function SportsPage() {
                     }}
                   />
                 </div>
+                <DayTeachers value={sp.teachersByDay} hint={t("days.sportHint")} onChange={(teachersByDay) => s.updateSport(sp.id, { teachersByDay })} />
                 <div className="mt-auto flex flex-wrap gap-1 pt-2">
                   {levels.length ? (
                     levels.map((l) => (

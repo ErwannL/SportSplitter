@@ -84,9 +84,9 @@ describe("PlacesPage : profs attribués", () => {
     renderAt(<PlacesPage />, "/lieux");
     const u = userEvent.setup();
     const places = () => ws().teachers.map((x) => x.placeIds);
-    expect(screen.getByText("Ada")).toBeInTheDocument();
+    expect(screen.getByText("Ada", { ignore: "option" })).toBeInTheDocument();
     await u.click(screen.getByText("Ajouter"));
-    await u.click(screen.getByText("Bob"));
+    await u.click(screen.getByText("Bob", { ignore: "option" }));
     expect(places()).toEqual([["p1"], ["p1"]]);
     await u.click(screen.getByText("Ajouter"));
     await u.type(screen.getByPlaceholderText("Nom du prof…"), "Eve{Enter}");
@@ -101,5 +101,23 @@ describe("PlacesPage : profs attribués", () => {
     await userEvent.click(screen.getByRole("radio", { name: "P2" }));
     fireEvent.pointerDown(document.querySelector('[data-testid^="avail-p1-0-0"]')!.parentElement!);
     expect(ws().places[0].availability["0-0"]).toEqual(["Q2"]);
+  });
+  it("dit quand le lieu est libre et pour combien de classes", async () => {
+    const w = readyWs();
+    w.places[0] = { ...w.places[0], capacity: 9, availability: { "0-0": ["Q2", "Q3"] } };
+    setWs(w);
+    renderAt(<PlacesPage />, "/lieux");
+    const u = userEvent.setup();
+    const box = (id: string) => screen.getByTestId(`avail-p1-${id}`);
+    expect(box("0-0")).toHaveTextContent(/^T2$/);
+    expect(box("0-0").title).toBe("Déc – Janv, Févr – Mars · 9 classe(s) à la fois");
+    expect(box("1-0").title).toBe("Jamais disponible");
+    fireEvent.pointerDown(cell("p1", "0-0"));
+    expect(box("0-0")).toHaveTextContent("Année");
+    await u.click(screen.getByRole("radio", { name: "T2" }));
+    expect(screen.getByText(/2e trimestre : Déc – Mars/)).toBeInTheDocument();
+    expect(screen.queryByText(/Comptez les classes/)).toBeNull();
+    await u.click(screen.getByLabelText("Plus"));
+    expect(screen.getByText(/10 classes en même temps \? Comptez les classes/)).toBeInTheDocument();
   });
 });

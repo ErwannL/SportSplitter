@@ -17,8 +17,9 @@ FR: dict[str, str] = {
     "duplicate_level": "Le niveau « {level} » est défini plusieurs fois.",
     "too_many_priority": "« {level} » a {count} sports prioritaires pour seulement {periods} périodes.",
     "priority_impossible": ("Le sport prioritaire « {sport} » ne peut être placé à aucune période pour « {level} » : "
-                            "aucun de ses lieux n'est disponible sur tous les créneaux de ce niveau."),
-    "barrette_single": "« {sport} » est en barrette mais « {level} » a des créneaux avec moins de {min} classes.",
+                            "aucun de ses lieux n'est disponible (avec un professeur) sur tous les créneaux de ce niveau."),
+    "barrette_single": ("« {sport} » ne sera jamais programmé pour « {level} » : c'est une barrette (au moins {min} classes "
+                        "ensemble) et ce niveau n'a que {count} classe à la fois."),
     "sport_period_unavailable": ("« {sport} » ne peut pas être pratiqué par « {level} » au {period} : "
                                  "aucun lieu disponible sur tous ses créneaux."),
     "level_blocked": ("« {level} » : {count} période(s) sans aucun sport possible "
@@ -64,6 +65,14 @@ FR: dict[str, str] = {
                           "tout tiendrait si ce n'était pas obligatoire."),
     "no_teacher": "Aucun professeur disponible pour « {level} » à « {place} » ({period}).",
     "same_level_place": "Plusieurs classes de « {level} » partagent « {place} ».",
+    "too_long": "Le calcul n'a pas eu le temps de trouver un planning, mais rien ne prouve que c'est impossible.",
+    "sport_too_small": ("« {sport} » : ses lieux ne peuvent recevoir que {count} classe(s) de « {level} » dans "
+                        "l'année, alors que les {need} doivent en faire."),
+    "capacity_high": ("« {place} » accueille {count} classes en même temps. Est-ce bien un nombre de classes, "
+                      "et pas d'élèves ?"),
+    "session_long": "« {level} » a une séance de {duration} d'affilée, le même jour.",
+    "sports_left": ("« {level} » a {count} sports possibles mais seulement {periods} activité(s) dans l'année : "
+                    "les autres ne seront pas programmés."),
     "row_no_duration": "Le créneau « {row} » n'a pas d'heure de début et de fin lisible.",
 }
 
@@ -77,8 +86,9 @@ EN: dict[str, str] = {
     "duplicate_level": "Level “{level}” is defined more than once.",
     "too_many_priority": "“{level}” has {count} priority sports for only {periods} periods.",
     "priority_impossible": ("Priority sport “{sport}” cannot be placed in any period for “{level}”: "
-                            "none of its places is available on all of this level's slots."),
-    "barrette_single": "“{sport}” is a paired sport but “{level}” has slots with fewer than {min} classes.",
+                            "none of its places is available (with a teacher) on all of this level's slots."),
+    "barrette_single": ("“{sport}” will never be scheduled for “{level}”: it is a paired sport (at least {min} classes "
+                        "together) and this level has only {count} class at a time."),
     "sport_period_unavailable": ("“{sport}” cannot be done by “{level}” during the {period}: "
                                  "no place available on all its slots."),
     "level_blocked": "“{level}”: {count} period(s) with no possible sport (check place availability).",
@@ -122,6 +132,13 @@ EN: dict[str, str] = {
                           "year: everything would fit if it were not mandatory."),
     "no_teacher": "No teacher available for “{level}” at “{place}” ({period}).",
     "same_level_place": "Several classes of “{level}” share “{place}”.",
+    "too_long": "The calculation ran out of time before finding a planning, but nothing proves it is impossible.",
+    "sport_too_small": ("“{sport}”: its places can only take {count} class(es) of “{level}” in the year, but all "
+                        "{need} must do it."),
+    "capacity_high": "“{place}” takes {count} classes at once. Is that a number of classes, not of students?",
+    "session_long": "“{level}” has one {duration} session in a row, on the same day.",
+    "sports_left": ("“{level}” has {count} possible sports but only {periods} activities in the year: "
+                    "the others will not be scheduled."),
     "row_no_duration": "Slot “{row}” has no readable start and end time.",
 }
 

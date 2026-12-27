@@ -186,8 +186,8 @@ async def parse_timetable(file: UploadFile = File(...)):
 
 
 @api.get("/timetable/template")
-def template(saturday: bool = False):
-    return Response(excel_io.template_workbook(saturday), media_type=XLSX,
+def template(saturday: bool = False, quarters: bool = False):
+    return Response(excel_io.template_workbook(saturday, 15 if quarters else 30), media_type=XLSX,
                     headers={"Content-Disposition": 'attachment; filename="modele-emploi-du-temps.xlsx"'})
 
 
