@@ -1,5 +1,5 @@
 import type { Lang } from "./i18n";
-import type { Me, Solution, SolveResult, Timetable, Workspace } from "../types";
+import type { ImportResult, Me, Solution, SolveResult, Timetable, Workspace } from "../types";
 
 export const DEFAULT_ORQEA_URL = "https://orqea.dev";
 
@@ -96,6 +96,14 @@ export const api = {
     return request("/api/timetable/parse", { method: "POST", body: form }).then((r) => json<Timetable>(r));
   },
 
+  /** Emplois du temps des profs, tous à la fois ; rend l'espace complété (rien n'est enregistré). */
+  importTeachers: (files: File[], ws: Workspace) => {
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f));
+    form.append("workspace", JSON.stringify(ws));
+    return request("/api/teachers/import", { method: "POST", body: form }).then((r) => json<ImportResult>(r));
+  },
+
   solve: (ws: Workspace) => request("/api/solve", jsonBody("POST", ws)).then((r) => json<SolveResult>(r)),
 
   async exportSolutions(ws: Workspace, solutions: Solution[], lang: Lang = "fr") {
@@ -105,6 +113,7 @@ export const api = {
   },
 
   templateUrl: "/api/timetable/template",
+  teachersTemplateUrl: "/api/teachers/template",
 };
 
 function download(blob: Blob, name: string) {

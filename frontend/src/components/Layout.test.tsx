@@ -1,11 +1,11 @@
 // @ts-expect-error -- pas de types Node dans ce paquet ; le test lit la feuille de style telle quelle
 import { readFileSync } from "node:fs";
-import { screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { usePrefs } from "../prefs";
 import { useStore } from "../store";
-import { readyWs, renderAt, setWs } from "../test/utils";
+import { fixedWs, readyWs, renderAt, setWs } from "../test/utils";
 import { Layout } from "./Layout";
 
 describe("Layout", () => {
@@ -40,6 +40,13 @@ describe("Layout", () => {
     useStore.setState({ save: "offline" });
     renderAt(<Layout />, "/");
     expect(screen.getByText(/Hors ligne/)).toBeInTheDocument();
+  });
+  it("Profs est l'étape 5 du menu", () => {
+    setWs(readyWs());
+    renderAt(<Layout />, "/configuration");
+    expect(within(screen.getByRole("complementary")).getByTitle("Profs")).toHaveTextContent("Profs5");
+    act(() => setWs(fixedWs()));
+    expect(within(screen.getByRole("complementary")).getByTitle("Profs")).toHaveTextContent(/^Profs$/);
   });
   it("sauvegarde en cours affichée", () => {
     useStore.setState({ save: "saving" });

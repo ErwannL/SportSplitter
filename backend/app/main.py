@@ -4,11 +4,11 @@ import logging
 from datetime import UTC, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Body, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
-from . import auth, debug, excel_io
+from . import auth, debug, excel_io, teachers_io
 from .config import Config, load_config
 from .db import ReplayError, Store
 from .schemas import Issue, Solution, SolveResult, Timetable, Workspace
@@ -189,6 +189,22 @@ async def parse_timetable(file: UploadFile = File(...)):
 def template(saturday: bool = False):
     return Response(excel_io.template_workbook(saturday), media_type=XLSX,
                     headers={"Content-Disposition": 'attachment; filename="modele-emploi-du-temps.xlsx"'})
+
+
+@api.get("/teachers/template")
+def teachers_template():
+    return Response(excel_io.teacher_template(), media_type=XLSX,
+                    headers={"Content-Disposition": 'attachment; filename="modele-emplois-du-temps-profs.xlsx"'})
+
+
+@api.post("/teachers/import", response_model=teachers_io.ImportResult)
+async def import_teachers(files: list[UploadFile] = File(...), workspace: str = Form(...)):
+    """Importe plusieurs emplois du temps de professeurs à la fois. N'enregistre rien : rend l'espace complété."""
+    try:
+        ws = Workspace.model_validate_json(workspace)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="Espace de travail illisible.") from exc
+    return teachers_io.import_files(ws, [(f.filename or "", await f.read()) for f in files])
 
 
 @api.post("/validate", response_model=list[Issue])

@@ -1,11 +1,11 @@
 import { api } from "../lib/api";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { useStore } from "../store";
-import { jsonRes, mockFetch, readyWs, renderAt, setWs } from "../test/utils";
+import { fixedWs, jsonRes, mockFetch, readyWs, renderAt, setWs } from "../test/utils";
 import type { Solution, SolveResult, Workspace } from "../types";
-import { PlanningPage, slotContents } from "./Planning";
+import { PlanningPage, slotContents, slotItems } from "./Planning";
 
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]')!;
 const xlsx = () => new File(["x"], "edt.xlsx");
@@ -13,7 +13,7 @@ const xlsx = () => new File(["x"], "edt.xlsx");
 const A = { session: 0, week: 0, day: 0, row: 0, span: 1, minutes: 120 };
 const solution = (index: number, weeks = 1): Solution => ({
   index,
-  plan: { l6: { T1: "s1", T2: "ghost" }, l5: { S1: "s1" } },
+  plan: { l6: { T1: ["s1"], T2: ["ghost"] }, l5: { S1: ["s1"] } },
   weeks,
   assignments: [
     { ...A, slotId: "0-0", levelId: "l6", period: "T1", sportId: "s1", placements: [{ placeId: "p1", groups: 2 }], span: 2 },
@@ -36,7 +36,9 @@ const result = (over: Partial<SolveResult> = {}): SolveResult => ({
 describe("PlanningPage : import", () => {
   it("glisser-déposer, choix de fichier, erreur puis succès", async () => {
     let fail = true;
-    mockFetch(async () => (fail ? jsonRes({ detail: "Fichier invalide" }, 400) : jsonRes(readyWs().timetable)));
+    mockFetch(async (url) =>
+      fail ? jsonRes({ detail: "Fichier invalide" }, 400) : jsonRes(url === "/api/teachers/import" ? { workspace: readyWs(), teachers: [], ignored: [], problems: [] } : readyWs().timetable),
+    );
     renderAt(<PlanningPage />);
     const zone = screen.getByText(/glissez-déposez/).parentElement!;
     fireEvent.dragOver(zone);
@@ -47,7 +49,7 @@ describe("PlanningPage : import", () => {
     expect(await screen.findByText("Fichier invalide")).toBeInTheDocument();
     fireEvent.change(fileInput(), { target: { files: [] } });
     const click = vi.spyOn(fileInput(), "click");
-    await userEvent.click(screen.getByText("Importer un fichier"));
+    await userEvent.click(screen.getByText("Importer les emplois du temps"));
     expect(click).toHaveBeenCalled();
     fail = false;
     await userEvent.upload(fileInput(), xlsx());
@@ -101,11 +103,11 @@ describe("PlanningPage : configuration", () => {
     ws.timetable = null;
     setWs(ws);
     const { unmount } = renderAt(<PlanningPage />);
-    expect(screen.getByText("Télécharger un modèle Excel").closest("a")).toHaveAttribute("href", "/api/timetable/template");
+    expect(screen.getByText("Modèle de grille vide").closest("a")).toHaveAttribute("href", "/api/timetable/template");
     unmount();
     setWs({ ...ws, preferences: { ...ws.preferences, saturday: true } });
     renderAt(<PlanningPage />);
-    expect(screen.getByText("Télécharger un modèle Excel").closest("a")).toHaveAttribute("href", "/api/timetable/template?saturday=true");
+    expect(screen.getByText("Modèle de grille vide").closest("a")).toHaveAttribute("href", "/api/timetable/template?saturday=true");
   });
   it("retirer l'emploi du temps et remplacer", async () => {
     setWs(readyWs());
@@ -246,7 +248,7 @@ describe("PlanningPage : avertissements du résultat", () => {
       }),
     });
     renderAt(<PlanningPage />);
-    expect(screen.getByText("1 avertissement(s) : certains sports ont été ignorés")).toBeInTheDocument();
+    expect(screen.getByText("1 avertissement(s) à vérifier")).toBeInTheDocument();
     expect(screen.getByText(/aucun de ses lieux n'accueille 2 classes/)).toBeInTheDocument();
     expect(screen.getByText(/passez « Classes » à 2/)).toBeInTheDocument();
   });
@@ -270,11 +272,11 @@ describe("slotContents", () => {
     const sol = solution(0, 2);
     const w0 = slotContents(ws, sol, "Q1", 0);
     expect(w0.get("0-0")).toEqual([
-      { level: "6e", sport: "Foot", place: "Stade", color: "#10b981", groups: 2, outdoor: true, first: true, time: "8h – " },
+      { level: "6e", sport: "Foot", place: "Stade", color: "#10b981", groups: 2, outdoor: true, first: true, time: "8h – ", teacher: "", day: 0, row: 0 },
     ]);
     expect(w0.get("0-1")![0]).toMatchObject({ level: "6e", first: false, time: "8h – " });
     expect(w0.get("1-0")).toEqual([
-      { level: "5e", sport: "?", place: "?", color: "#94a3b8", groups: 1, outdoor: false, first: true, time: "8h – 10h" },
+      { level: "5e", sport: "?", place: "?", color: "#94a3b8", groups: 1, outdoor: false, first: true, time: "8h – 10h", teacher: "", day: 1, row: 0 },
     ]);
     expect(w0.get("1-0")).toHaveLength(1);
     const w1 = slotContents(ws, sol, "Q1", 1);
@@ -315,5 +317,70 @@ describe("PlanningPage : semaines et séances longues", () => {
     useStore.setState({ result: result() });
     renderAt(<PlanningPage />);
     expect(screen.queryByText("Semaine 1")).toBeNull();
+  });
+});
+
+describe("PlanningPage : emplois du temps des profs", () => {
+  const at = (classId: string, teacherIds: string[] | undefined, over = {}) => ({
+    ...A, slotId: "0-0", levelId: "l6", classId, period: "T1" as const, sportId: "s1", placements: [{ placeId: "p1", groups: 1, teacherIds }], ...over,
+  });
+  const fixedSolution = (): Solution => ({
+    index: 0,
+    weeks: 2,
+    violations: [],
+    plan: { a: { T1: ["s1", "s1"] }, c: { P1: ["s1"], P4: ["s1"] } },
+    assignments: [
+      at("a", ["t1"], { span: 2 }),
+      at("b", ["t2"]),
+      at("ghost", ["gone"], { day: 1 }),
+      at("c", undefined, { levelId: "l5", day: 1, week: 1, row: 1 }),
+    ],
+  });
+  it("affiche les cours de tous les profs en parallèle, sans ouvrir ni fermer de case", async () => {
+    setWs(fixedWs());
+    renderAt(<PlanningPage />);
+    expect(screen.getAllByText("6eA")).toHaveLength(2);
+    expect(screen.getByText("6eA + 6eB").parentElement).toHaveTextContent("Bob");
+    expect(screen.getByText("5eB").parentElement).toHaveTextContent("5eB (A) · Ada");
+    fireEvent.pointerDown(screen.getByText("Fermé").parentElement!);
+    expect(useStore.getState().ws.timetable!.cells[2].closed).toBe(true);
+    expect(screen.queryByLabelText("Retirer l'emploi du temps")).toBeNull();
+    expect(screen.getByText("Importer des profs")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Profs" }));
+    expect(screen.getByTestId("loc")).toHaveTextContent("/profs");
+  });
+  it("dit qui est où, et filtre par prof, classe ou lieu", async () => {
+    const ws = fixedWs();
+    ws.levels[1].mode = "cycles";
+    ws.classes.push({ id: "z", name: "Sans niveau", levelId: null });
+    setWs(ws);
+    useStore.setState({ result: result({ solutions: [fixedSolution()] }) });
+    renderAt(<PlanningPage />);
+    const u = userEvent.setup();
+    const lines = () => within(screen.getByRole("table", { name: "Qui est où" })).getAllByRole("row").slice(1).map((r) => r.textContent);
+    expect(lines()).toEqual(["Lundi8h – 10hAda6eAFootStade", "Lundi8h – 9hBob6eBFootStade", "Mardi8h – 9h?6eFootStade"]);
+    const select = screen.getByLabelText("Afficher");
+    await u.selectOptions(select, "teacher:t1");
+    expect(lines()).toEqual(["Lundi8h – 10hAda6eAFootStade"]);
+    expect(screen.getAllByTitle("6eA · Foot · Stade · Ada · 8h – 10h")).toHaveLength(2);
+    await u.selectOptions(select, "class:c");
+    expect(lines()).toEqual([]);
+    await u.click(screen.getByText("Semaine B"));
+    expect(lines()).toEqual(["Mardi9h – 10hà désigner5eBFootStade"]);
+    await u.selectOptions(select, "place:p1");
+    expect(lines()).toHaveLength(1);
+    // récapitulatif : une ligne par classe, 4 périodes
+    expect(screen.getByText("Période 4")).toBeInTheDocument();
+    expect(screen.getByText("Foot + Foot")).toBeInTheDocument();
+  });
+  it("trie les cours simultanés du même prof par classe et montre l'effectif", () => {
+    setWs(fixedWs());
+    const sol = fixedSolution();
+    sol.weeks = 1;
+    sol.assignments = [at("b", ["t1"]), at("a", ["t1"], { placements: [{ placeId: "p1", groups: 2, teacherIds: ["t1"] }] })];
+    expect(slotItems(fixedWs(), sol, "Q1", 0).map((x) => x.level)).toEqual(["6eA", "6eB"]);
+    useStore.setState({ result: result({ solutions: [sol] }) });
+    renderAt(<PlanningPage />);
+    expect(screen.getByText("6eA ×2")).toBeInTheDocument();
   });
 });

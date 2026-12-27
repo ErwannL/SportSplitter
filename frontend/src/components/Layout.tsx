@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import {
   ArrowLeftToLine, Check, CircleHelp, CloudOff, GraduationCap, Home, MapPin, Moon, PanelLeftClose, PanelLeftOpen, ShieldCheck, SlidersHorizontal, Sun,
-  Volleyball,
+  UsersRound, Volleyball,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
@@ -17,13 +17,14 @@ import { Logo, LogoLoader } from "./Logo";
 import { Onboarding } from "./Onboarding";
 import { StepGuide } from "./StepGuide";
 
-type StepKey = "timetable" | "levels" | "sports" | "places";
+type StepKey = "timetable" | "levels" | "sports" | "places" | "teachers";
 
 const NAV: { to: string; label: Key; icon: ReactNode; step: number; key: StepKey }[] = [
   { to: "/", label: "nav.planning", icon: <Home size={20} />, step: 1, key: "timetable" },
   { to: "/classes", label: "nav.classes", icon: <GraduationCap size={20} />, step: 2, key: "levels" },
   { to: "/sports", label: "nav.sports", icon: <Volleyball size={20} />, step: 3, key: "sports" },
   { to: "/lieux", label: "nav.places", icon: <MapPin size={20} />, step: 4, key: "places" },
+  { to: "/profs", label: "nav.teachers", icon: <UsersRound size={20} />, step: 5, key: "teachers" },
 ];
 
 const linkClass = (collapsed: boolean) => ({ isActive }: { isActive: boolean }) =>

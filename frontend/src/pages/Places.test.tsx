@@ -2,7 +2,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { useStore } from "../store";
-import { readyWs, renderAt, setWs } from "../test/utils";
+import { fixedWs, readyWs, renderAt, setWs } from "../test/utils";
 import { PlacesPage } from "./Places";
 
 const ws = () => useStore.getState().ws;
@@ -75,5 +75,31 @@ describe("PlacesPage", () => {
     expect(ws().places[2].name).toBe("Lieu 3");
     await u.click(gym.getByLabelText("Supprimer"));
     expect(ws().places).toHaveLength(2);
+  });
+});
+
+describe("PlacesPage : profs attribués", () => {
+  it("attribue, crée et retire un prof depuis le lieu", async () => {
+    setWs(fixedWs());
+    renderAt(<PlacesPage />, "/lieux");
+    const u = userEvent.setup();
+    const places = () => ws().teachers.map((x) => x.placeIds);
+    expect(screen.getByText("Ada")).toBeInTheDocument();
+    await u.click(screen.getByText("Ajouter"));
+    await u.click(screen.getByText("Bob"));
+    expect(places()).toEqual([["p1"], ["p1"]]);
+    await u.click(screen.getByText("Ajouter"));
+    await u.type(screen.getByPlaceholderText("Nom du prof…"), "Eve{Enter}");
+    expect(ws().teachers[2]).toMatchObject({ name: "Eve", placeIds: ["p1"] });
+    await u.click(screen.getByLabelText("Retirer Ada"));
+    expect(places()).toEqual([[], ["p1"], ["p1"]]);
+  });
+  it("le pinceau couvre aussi les 4 périodes", async () => {
+    setWs(readyWs());
+    renderAt(<PlacesPage />, "/lieux");
+    await userEvent.click(screen.getByText("Vider"));
+    await userEvent.click(screen.getByRole("radio", { name: "P2" }));
+    fireEvent.pointerDown(document.querySelector('[data-testid^="avail-p1-0-0"]')!.parentElement!);
+    expect(ws().places[0].availability["0-0"]).toEqual(["Q2"]);
   });
 });

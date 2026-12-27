@@ -3,7 +3,7 @@ import { AlertTriangle, CalendarX2, Eraser, MapPin, Minus, PaintBucket, Plus, Sn
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { AddColumn, Board, Button, Checkbox, Column, EmptyState, IconButton, PageHeader, SectionLabel } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel } from "../components/ui";
 import { colorDistance, isTooClose, placeColor, SWATCHES, TOO_CLOSE } from "../lib/colors";
 import { segmentKey, type Key } from "../lib/i18n";
 import { applyBrush, brushCovered, BRUSHES, removeBrush, SEGMENT_HINT, SEGMENTS, type Brush } from "../lib/periods";
@@ -178,6 +178,25 @@ export function PlacesPage() {
                     ))}
                     {!ws.sports.some((sp) => sp.placeIds.includes(pl.id)) && <span className="italic text-slate-400">{t("places.unused")}</span>}
                   </div>
+                  <SectionLabel>{t("places.teachers")}</SectionLabel>
+                  {ws.teachers
+                    .filter((x) => x.placeIds.includes(pl.id))
+                    .map((x) => (
+                      <Chip
+                        key={x.id}
+                        label={x.name}
+                        to={`/profs?focus=${x.id}`}
+                        onRemove={() => s.updateTeacher(x.id, { placeIds: x.placeIds.filter((id) => id !== pl.id) })}
+                      />
+                    ))}
+                  <p className="px-1 text-xs text-slate-500">{t("places.teachersHint")}</p>
+                  <AddPicker
+                    placeholder={t("places.teacherPlaceholder")}
+                    options={ws.teachers}
+                    exclude={ws.teachers.filter((x) => x.placeIds.includes(pl.id)).map((x) => x.id)}
+                    onPick={(id) => s.updateTeacher(id, { placeIds: [...ws.teachers.find((x) => x.id === id)!.placeIds, pl.id] })}
+                    onCreate={(name) => s.updateTeacher(s.addTeacher(name), { placeIds: [pl.id] })}
+                  />
                   <div className="-mx-1 grid grid-cols-2 divide-x divide-slate-100 rounded-xl border border-slate-100">
                     <Checkbox label={t("places.outdoor")} hint={t("places.outdoorHint")} checked={pl.outdoor} onChange={(outdoor) => s.updatePlace(pl.id, { outdoor })} />
                     <div className="flex items-center justify-between px-3" title={t("places.capacityHint")}>

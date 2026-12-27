@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Check, GraduationCap, Home, MapPin, MousePointer2, Send, Upload, Volleyball } from "lucide-react";
+import { Check, GraduationCap, Home, MapPin, MousePointer2, Send, Upload, UsersRound, Volleyball } from "lucide-react";
 import { LogoLoader } from "./Logo";
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../prefs";
@@ -17,7 +17,7 @@ interface Frame {
 }
 
 // Positions (en %) : barre latérale à gauche, contenu à droite
-const NAV_Y = [22, 38, 54, 70];
+const NAV_Y = [20, 34, 48, 62, 76];
 const nav = (i: number): Point => [6, NAV_Y[i]];
 
 export const SCENES: Frame[][] = [
@@ -59,10 +59,20 @@ export const SCENES: Frame[][] = [
     { cursor: [70, 75], click: true, page: 3 },
     { cursor: [70, 75], page: 3 },
   ],
-  // 5. génération
+  // 5. profs : un lieu, puis ses cours
   [
     { cursor: [70, 75], page: 3 },
-    { cursor: nav(0), page: 3 },
+    { cursor: nav(4), page: 3 },
+    { cursor: nav(4), click: true, page: 4 },
+    { cursor: [36, 38], click: true, page: 4 },
+    { cursor: [24, 62], click: true, page: 4 },
+    { cursor: [36, 78], click: true, page: 4 },
+    { cursor: [36, 78], page: 4 },
+  ],
+  // 6. génération
+  [
+    { cursor: [36, 78], page: 4 },
+    { cursor: nav(0), page: 4 },
     { cursor: nav(0), click: true, page: 0 },
     { cursor: [55, 88], click: true, page: 0 },
     { cursor: [80, 95], page: 0 },
@@ -139,10 +149,34 @@ function Scene({ scene, f }: { scene: number; f: number }) {
         <Grid fill={(i) => (i < (f - 2) * 5 ? <span className="h-full w-full rounded" style={{ background: COLORS[0] }} /> : null)} />
       </div>
     );
+  if (page === 4)
+    return (
+      <div className="flex flex-1 gap-2">
+        {[0, 1].map((i) => (
+          <div key={i} className="flex flex-1 flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-2">
+            <div className="text-xs font-bold">{t("teachers.defaultName", { n: i + 1 })}</div>
+            {(i === 1 || f >= 3) && (
+              <div className="flex animate-[pop_.3s_ease-out] items-center gap-1 rounded bg-slate-100 px-1.5 py-1 text-[8px]">
+                <span className="h-2 w-2 rounded-full" style={{ background: COLORS[i] }} />
+                {i === 0 ? t("places.firstName") : t("demo.pool")}
+              </div>
+            )}
+            <Grid
+              fill={(c) => {
+                const k = [5, 12].indexOf(c - i);
+                return k >= 0 && (i === 1 || f >= 4 + k) ? (
+                  <span className="flex h-full w-full items-center justify-center rounded bg-indigo-100 text-indigo-700">{LEVELS[k + i]}</span>
+                ) : null;
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    );
   // page 0 : planning
   const imported = scene > 0 || f >= 3;
-  const generating = scene === 4 && f === 4;
-  const generated = scene === 4 && f >= 5;
+  const generating = scene === 5 && f === 4;
+  const generated = scene === 5 && f >= 5;
   return (
     <div className="flex flex-1 flex-col gap-2">
       {!imported ? (
@@ -156,8 +190,9 @@ function Scene({ scene, f }: { scene: number; f: number }) {
           <Grid
             fill={(i) =>
               generated ? (
-                <span className="flex h-full w-full items-center justify-center rounded text-on" style={{ background: COLORS[i % 4] }}>
+                <span className="flex h-full w-full flex-col items-center justify-center rounded leading-tight text-on" style={{ background: COLORS[i % 4] }}>
                   {LEVELS[i % 4]}
+                  <span className="text-[7px] font-normal">{t("teachers.defaultName", { n: (i % 2) + 1 })}</span>
                 </span>
               ) : (i === 7 || i === 12) && (scene > 0 || f >= 4) ? (
                 <span className="closed-slot h-full w-full rounded" />
@@ -171,7 +206,7 @@ function Scene({ scene, f }: { scene: number; f: number }) {
           )}
         </div>
       )}
-      {scene === 4 && (
+      {scene === 5 && (
         <div className="flex justify-center">
           <span className={clsx("flex items-center gap-1 rounded-full bg-indigo-600 px-3 py-1 text-[9px] font-semibold text-on", f === 3 && "scale-95")}>
             <Send size={10} /> {t("planning.generate")}
@@ -193,7 +228,7 @@ export function TourDemo({ scene, onSceneEnd }: { scene: number; onSceneEnd: () 
     return () => clearTimeout(id);
   }, [f, frames.length, onSceneEnd]);
 
-  const icons = [<Home key="h" size={12} />, <GraduationCap key="g" size={12} />, <Volleyball key="v" size={12} />, <MapPin key="m" size={12} />];
+  const icons = [<Home key="h" size={12} />, <GraduationCap key="g" size={12} />, <Volleyball key="v" size={12} />, <MapPin key="m" size={12} />, <UsersRound key="u" size={12} />];
 
   return (
     <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50 shadow-inner" data-testid="tour-demo" data-frame={f}>

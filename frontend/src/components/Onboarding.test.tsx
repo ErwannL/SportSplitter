@@ -17,9 +17,9 @@ describe("Onboarding", () => {
     expect(screen.getByText("Précédent", { exact: false })).toBeDisabled();
     await u.click(screen.getByRole("button", { name: /Suivant/ }));
     await u.click(screen.getByRole("button", { name: /Précédent/ }));
-    await u.click(screen.getByText(/^5\./).closest("button")!);
+    await u.click(screen.getByText(/^6\./).closest("button")!);
     await u.click(screen.getByText(/^2\./).closest("button")!);
-    await u.click(screen.getByText(/^5\./).closest("button")!);
+    await u.click(screen.getByText(/^6\./).closest("button")!);
     await u.click(screen.getByRole("button", { name: /C'est parti|Commencer|start/i }));
     expect(usePrefs.getState().onboardingOpen).toBe(false);
     usePrefs.getState().openOnboarding();
@@ -39,7 +39,7 @@ describe("Onboarding animé", () => {
     for (let k = 0; k < SCENES[0].length; k++) act(() => void vi.advanceTimersByTime(FRAME_MS));
     expect(current()).toContain("2.");
     for (let k = 0; k < 200; k++) act(() => void vi.advanceTimersByTime(FRAME_MS));
-    expect(current()).toContain("5.");
+    expect(current()).toContain("6.");
     fireEvent.click(screen.getByText("Revoir l'animation"));
     expect(screen.getByTestId("tour-demo").dataset.frame).toBe("0");
     vi.useRealTimers();

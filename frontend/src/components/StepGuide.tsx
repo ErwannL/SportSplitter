@@ -6,11 +6,12 @@ import { isReady, readiness } from "../lib/readiness";
 import { useT } from "../prefs";
 import { useStore } from "../store";
 
-const STEPS: { to: string; key: "timetable" | "levels" | "sports" | "places"; label: Key; nav: Key }[] = [
+const STEPS: { to: string; key: "timetable" | "levels" | "sports" | "places" | "teachers"; label: Key; nav: Key }[] = [
   { to: "/", key: "timetable", label: "guide.step1", nav: "nav.planning" },
   { to: "/classes", key: "levels", label: "guide.step2", nav: "nav.classes" },
   { to: "/sports", key: "sports", label: "guide.step3", nav: "nav.sports" },
   { to: "/lieux", key: "places", label: "guide.step4", nav: "nav.places" },
+  { to: "/profs", key: "teachers", label: "guide.step5", nav: "nav.teachers" },
 ];
 
 /** Bandeau de progression : où j'en suis et quelle est la prochaine étape. */
@@ -21,16 +22,18 @@ export function StepGuide() {
   const path = useLocation().pathname;
   const status = readiness(ws);
   const ready = isReady(status);
+  // sans horaires de profs, l'étape Profs est facultative : jamais proposée comme prochaine étape
+  const todo = (x: (typeof STEPS)[number]) => !status[x.key] && (x.key !== "teachers" || ws.preferences.scheduling === "fixed");
   const onPlanning = path === "/";
   if (onPlanning && result?.solutions.length) return null;
 
-  const firstTodo = STEPS.find((s) => !status[s.key]);
+  const firstTodo = STEPS.find(todo);
   const current = STEPS.findIndex((s) => s.to === path);
   // prochaine étape : la suivante dans l'ordre si la page courante est faite, sinon la première à faire
   const next = ready
     ? null
     : current >= 0 && status[STEPS[current].key]
-      ? (STEPS.slice(current + 1).find((s) => !status[s.key]) ?? firstTodo)
+      ? (STEPS.slice(current + 1).find(todo) ?? firstTodo)
       : firstTodo;
 
   return (
@@ -43,6 +46,7 @@ export function StepGuide() {
             <li key={s.to} className="flex items-center gap-1">
               <Link
                 to={s.to}
+                title={t(s.label)}
                 aria-current={active ? "step" : undefined}
                 className={clsx(
                   "flex items-center gap-2 rounded-full px-3 py-1.5 transition",
@@ -57,7 +61,7 @@ export function StepGuide() {
                 >
                   {done ? <Check size={12} strokeWidth={3} /> : i + 1}
                 </span>
-                <span className="hidden xl:inline">{t(s.label)}</span>
+                <span className="hidden xl:inline">{t(s.nav)}</span>
               </Link>
               <span className="text-slate-300">›</span>
             </li>
@@ -74,7 +78,7 @@ export function StepGuide() {
             <span className={clsx("flex h-5 w-5 items-center justify-center rounded-full", ready ? "bg-indigo-600 text-on" : "bg-slate-200")}>
               <Send size={11} />
             </span>
-            <span className="hidden xl:inline">{t("guide.step5")}</span>
+            <span className="hidden xl:inline">{t("guide.step6")}</span>
           </Link>
         </li>
       </ol>

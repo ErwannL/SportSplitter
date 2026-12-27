@@ -10,6 +10,7 @@ import { PlacesPage } from "./pages/Places";
 import { PlanningPage } from "./pages/Planning";
 import { SportsPage } from "./pages/Sports";
 import { SsoPage } from "./pages/Sso";
+import { TeachersPage } from "./pages/Teachers";
 import { applyTheme, canEditRules, usePrefs } from "./prefs";
 import { useStore } from "./store";
 
@@ -19,6 +20,7 @@ export function AppRoutes() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<PlanningPage />} />
+        <Route path="profs" element={<TeachersPage />} />
         <Route path="classes" element={<ClassesPage />} />
         <Route path="sports" element={<SportsPage />} />
         <Route path="lieux" element={<PlacesPage />} />

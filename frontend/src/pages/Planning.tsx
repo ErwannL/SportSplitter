@@ -12,7 +12,10 @@ import { usePrefs, useT } from "../prefs";
 import { IssueItem } from "../components/IssueList";
 import { TimetableGrid } from "../components/TimetableGrid";
 import { Button, IconButton, PageHeader } from "../components/ui";
+import { ImportReport } from "../components/ImportReport";
 import { api } from "../lib/api";
+import { useImport } from "../lib/importing";
+import { lessonsAt } from "../lib/teachers";
 import { MODE_PERIODS, PERIODS, SEGMENT_HINT, SEGMENTS } from "../lib/periods";
 import { isReady, readiness, targetLink } from "../lib/readiness";
 import { useStore } from "../store";
@@ -24,30 +27,6 @@ export function PlanningPage() {
   return result && result.solutions.length > 0 ? <ResultView /> : <SetupView />;
 }
 
-function useImport() {
-  const setTimetable = useStore((s) => s.setTimetable);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const handle = async (file?: File | null) => {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      setTimetable(await api.parseTimetable(file));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      if (input.current) input.current.value = "";
-    }
-  };
-  const picker = (
-    <input ref={input} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => handle(e.target.files?.[0])} />
-  );
-  return { busy, error, handle, open: () => input.current?.click(), picker };
-}
-
 function ImportHero() {
   const t = useT();
   const saturday = useStore((st) => st.ws.preferences.saturday);
@@ -56,6 +35,7 @@ function ImportHero() {
   return (
     <>
       <PageHeader step={1} title={t("planning.title")} subtitle={t("planning.subtitle.import")} />
+      <ImportReport />
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -65,7 +45,7 @@ function ImportHero() {
         onDrop={(e) => {
           e.preventDefault();
           setOver(false);
-          imp.handle(e.dataTransfer.files[0]);
+          imp.handle(e.dataTransfer.files);
         }}
         className={clsx(
           "flex flex-col items-center justify-center rounded-3xl border-2 border-dashed px-6 py-24 transition",
@@ -82,7 +62,11 @@ function ImportHero() {
           {t("planning.import")}
         </button>
         <p className="mt-5 text-sm text-slate-500">{t("planning.drop")}</p>
-        <a href={`${api.templateUrl}${saturday ? "?saturday=true" : ""}`} className="mt-6 flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline">
+        <p className="mt-2 max-w-xl text-center text-sm text-slate-500">{t("planning.importHint")}</p>
+        <a href={api.teachersTemplateUrl} className="mt-6 flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline">
+          <FileSpreadsheet size={16} /> {t("planning.templateTeachers")}
+        </a>
+        <a href={`${api.templateUrl}${saturday ? "?saturday=true" : ""}`} className="mt-3 flex items-center gap-2 text-sm font-medium text-indigo-600 hover:underline">
           <FileSpreadsheet size={16} /> {t("planning.template")}
         </a>
         {imp.error && <ErrorBox text={imp.error} />}
@@ -107,6 +91,8 @@ function SetupView() {
   const status = readiness(ws);
   const ready = isReady(status);
   const imp = useImport();
+  const fixed = ws.preferences.scheduling === "fixed";
+  const classNames = new Map(ws.classes.map((c) => [c.id, c.name]));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // ouvrir un bloc fusionné le redécoupe en créneaux séparés
@@ -147,41 +133,55 @@ function SetupView() {
   return (
     <>
       <PageHeader
-        step={ready ? 5 : 1}
+        step={ready ? 6 : 1}
         title={t("planning.title")}
         subtitle={t(ready ? "planning.subtitle.ready" : "planning.subtitle.todo")}
         actions={
           <>
             {imp.picker}
-            <span className="flex items-center gap-2 rounded-xl bg-white px-3 text-sm text-slate-500 ring-1 ring-slate-200">
+            {!fixed && <span className="flex items-center gap-2 rounded-xl bg-white px-3 text-sm text-slate-500 ring-1 ring-slate-200">
               <FileSpreadsheet size={16} className="text-emerald-600" /> {ws.timetable!.fileName || t("planning.defaultFile")}
-            </span>
+            </span>}
             <Button onClick={imp.open} disabled={imp.busy}>
-              <RefreshCw size={16} /> {t("planning.replace")}
+              <RefreshCw size={16} /> {t(fixed ? "planning.addTeachers" : "planning.replace")}
             </Button>
-            <IconButton label={t("planning.remove")} onClick={() => setTimetable(null)} className="h-10 w-10">
-              <X size={18} />
-            </IconButton>
+            {!fixed && (
+              <IconButton label={t("planning.remove")} onClick={() => setTimetable(null)} className="h-10 w-10">
+                <X size={18} />
+              </IconButton>
+            )}
           </>
         }
       />
       {imp.error && <ErrorBox text={imp.error} />}
+      <ImportReport />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_20rem]">
         <div className="relative">
           <TimetableGrid
             timetable={ws.timetable!}
             dim={loading}
-            cellClassName={(c) => (c.closed ? "cursor-pointer" : "cursor-pointer hover:bg-indigo-50/60")}
-            onCellPointerDown={toggle}
-            onClosedPointerDown={toggle}
+            cellClassName={(c) => (fixed ? undefined : c.closed ? "cursor-pointer" : "cursor-pointer hover:bg-indigo-50/60")}
+            onCellPointerDown={fixed ? undefined : toggle}
+            onClosedPointerDown={fixed ? undefined : toggle}
             renderCell={(c) =>
               c.closed ? (
                 <span className="flex h-full items-center justify-center text-[11px] font-medium uppercase tracking-wider text-slate-400">{t("planning.closed")}</span>
+              ) : fixed ? (
+                <ul className="space-y-0.5 p-1 text-xs">
+                  {ws.teachers.flatMap((x) =>
+                    lessonsAt(ws.timetable!, x, c.day, c.row).map((l, i) => (
+                      <li key={`${x.id}${i}`} className="truncate rounded bg-slate-100 px-1.5 py-0.5">
+                        <b className="font-semibold">{l.classIds.map((id) => classNames.get(id)).join(" + ")}</b>
+                        {l.week !== "all" && ` (${l.week})`} · {x.name}
+                      </li>
+                    )),
+                  )}
+                </ul>
               ) : null
             }
           />
-          <p className="mt-2 text-xs text-slate-500">{t("planning.gridHint")}</p>
+          <p className="mt-2 text-xs text-slate-500">{t(fixed ? "planning.gridHintFixed" : "planning.gridHint")}</p>
           {loading && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
               <LogoLoader size={72} />
@@ -197,6 +197,7 @@ function SetupView() {
               {(
                 [
                   ["planning.title", status.timetable, "/"],
+                  ...(fixed ? [["nav.teachers", status.teachers, "/profs"] as const] : []),
                   ["nav.classes", status.levels, "/classes"],
                   ["nav.sports", status.sports, "/sports"],
                   ["nav.places", status.places, "/lieux"],
@@ -261,7 +262,11 @@ function SetupView() {
 }
 
 interface SlotItem {
+  /** classe (6eA) ou, sans emplois du temps de profs, niveau */
   level: string;
+  teacher: string;
+  day: number;
+  row: number;
   sport: string;
   place: string;
   color: string;
@@ -271,34 +276,55 @@ interface SlotItem {
   time: string;
 }
 
-/** Contenu de chaque case (jour-ligne) pour un segment de l'année et une semaine du cycle commun. */
-export function slotContents(ws: Workspace, sol: Solution, seg: Segment, week: number) {
-  const sports = new Map(ws.sports.map((s) => [s.id, s]));
-  const places = new Map(ws.places.map((p) => [p.id, p]));
-  const levels = new Map(ws.levels.map((l) => [l.id, l]));
+export interface Filter {
+  kind: "all" | "teacher" | "class" | "place";
+  id: string;
+}
+
+export const EVERYONE: Filter = { kind: "all", id: "" };
+
+/** Tous les cours d'un segment et d'une semaine du cycle commun : qui, quoi, où, quand (triés par jour et heure). */
+export function slotItems(ws: Workspace, sol: Solution, seg: Segment, week: number, filter = EVERYONE): (SlotItem & { span: number })[] {
+  const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
+  const [sports, places, levels, classes, teachers] = [byId(ws.sports), byId(ws.places), byId(ws.levels), byId(ws.classes), byId(ws.teachers)];
   const rows = ws.timetable!.rows;
-  const bySlot = new Map<string, SlotItem[]>();
+  const out: (SlotItem & { span: number })[] = [];
   for (const a of sol.assignments) {
     const lv = levels.get(a.levelId);
-    if (!lv || !PERIODS[a.period].includes(seg) || week % lv.cycle.length !== a.week) continue;
-    const time = `${rows[a.row]?.start ?? ""} – ${rows[a.row + a.span - 1]?.end ?? ""}`;
+    // emplois du temps des profs : semaines A et B ; sinon le cycle du niveau
+    const cycle = a.classId ? sol.weeks : lv?.cycle.length;
+    if (!lv || !cycle || !PERIODS[a.period].includes(seg) || week % cycle !== a.week) continue;
     for (const p of a.placements) {
+      const ids = p.teacherIds ?? [];
+      const target = { all: true, teacher: ids.includes(filter.id), class: (a.classId ?? a.levelId) === filter.id, place: p.placeId === filter.id };
+      if (!target[filter.kind]) continue;
       const pl = places.get(p.placeId);
-      for (let r = a.row; r < a.row + a.span; r++) {
-        const id = `${a.day}-${r}`;
-        const list = bySlot.get(id) ?? [];
-        list.push({
-          level: lv.name,
-          sport: sports.get(a.sportId)?.name ?? "?",
-          place: pl?.name ?? "?",
-          color: pl?.color ?? "#94a3b8",
-          groups: p.groups,
-          outdoor: !!pl?.outdoor,
-          first: r === a.row,
-          time,
-        });
-        bySlot.set(id, list);
-      }
+      out.push({
+        level: (a.classId && classes.get(a.classId)?.name) || lv.name,
+        teacher: ids.map((id) => teachers.get(id)?.name ?? "?").join(", "),
+        sport: sports.get(a.sportId)?.name ?? "?",
+        place: pl?.name ?? "?",
+        color: pl?.color ?? "#94a3b8",
+        groups: p.groups,
+        outdoor: !!pl?.outdoor,
+        first: true,
+        time: `${rows[a.row]?.start ?? ""} – ${rows[a.row + a.span - 1]?.end ?? ""}`,
+        day: a.day,
+        row: a.row,
+        span: a.span,
+      });
+    }
+  }
+  return out.sort((x, y) => x.day - y.day || x.row - y.row || x.teacher.localeCompare(y.teacher) || x.level.localeCompare(y.level));
+}
+
+/** Contenu de chaque case (jour-ligne). */
+export function slotContents(ws: Workspace, sol: Solution, seg: Segment, week: number, filter = EVERYONE) {
+  const bySlot = new Map<string, SlotItem[]>();
+  for (const { span, ...item } of slotItems(ws, sol, seg, week, filter)) {
+    for (let r = item.row; r < item.row + span; r++) {
+      const id = `${item.day}-${r}`;
+      bySlot.set(id, [...(bySlot.get(id) ?? []), { ...item, first: r === item.row }]);
     }
   }
   return bySlot;
@@ -316,9 +342,21 @@ function ResultView() {
   const sols = result!.solutions;
   const warnings = result!.issues.filter((i) => i.severity === "warning" && i.code !== "relaxed");
   const sol = sols[Math.min(idx, sols.length - 1)];
-  const contents = slotContents(ws, sol, seg, week % sol.weeks);
+  const [filter, setFilter] = useState<Filter>(EVERYONE);
+  const contents = slotContents(ws, sol, seg, week % sol.weeks, filter);
+  const listed = slotItems(ws, sol, seg, week % sol.weeks, filter);
   const winter = new Set(ws.settings.winterSegments);
-  const usedLevels = ws.levels.filter((l) => sol.plan[l.id]);
+  const fixed = ws.preferences.scheduling === "fixed";
+  // une ligne par classe avec les emplois du temps des profs, sinon une par niveau
+  const levelOf = new Map(ws.levels.map((l) => [l.id, l]));
+  const planned = (fixed ? ws.classes.map((c) => ({ id: c.id, name: c.name, level: levelOf.get(c.levelId ?? "") })) : ws.levels.map((l) => ({ id: l.id, name: l.name, level: l })))
+    .flatMap((x) => (x.level && sol.plan[x.id] ? [{ ...x, mode: x.level.mode }] : []));
+  const columns = Math.max(3, ...planned.map((x) => MODE_PERIODS[x.mode].length));
+  const groups = [
+    { kind: "teacher", label: t("result.teachers"), list: ws.teachers },
+    { kind: "class", label: t("result.classes"), list: planned },
+    { kind: "place", label: t("result.places"), list: ws.places },
+  ] as const;
 
   const [exportError, setExportError] = useState(false);
   const exportSols = async (list: Solution[]) => {
@@ -337,7 +375,7 @@ function ResultView() {
   return (
     <>
       <PageHeader
-        step={6}
+        step={7}
         title={t("result.title")}
         subtitle={t("result.subtitle", { count: `${result!.totalFound}${result!.truncated ? "+" : ""}` })}
         actions={
@@ -426,13 +464,34 @@ function ResultView() {
                   week % sol.weeks === w ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800",
                 )}
               >
-                {t("result.week", { w: w + 1 })}
+                {t("result.week", { w: fixed ? "AB"[w] : w + 1 })}
               </button>
             ))}
           </div>
         )}
 
-        <div className="relative ml-auto">
+        <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
+          {t("result.show")}
+          <select
+            value={`${filter.kind}:${filter.id}`}
+            onChange={(e) => {
+              const [kind, id] = e.target.value.split(":");
+              setFilter({ kind: kind as Filter["kind"], id });
+            }}
+            className="h-10 max-w-56 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700"
+          >
+            <option value="all:">{t("result.everyone")}</option>
+            {groups.filter((g) => g.list.length).map((g) => (
+              <optgroup key={g.kind} label={g.label}>
+                {g.list.map((x) => (
+                  <option key={x.id} value={`${g.kind}:${x.id}`}>{x.name}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+
+        <div className="relative">
           <Button variant="primary" onClick={() => setMenu((m) => !m)} disabled={busy}>
             {busy ? <LogoLoader size={16} /> : <Download size={16} />} {t("result.download")}
           </Button>
@@ -458,12 +517,13 @@ function ResultView() {
                   key={i}
                   className={clsx("flex-1 rounded-lg px-2 py-1 text-xs leading-tight", !it.first && "opacity-80")}
                   style={{ background: it.color, color: textOn(it.color) }}
-                  title={`${it.level} · ${it.sport} · ${it.place} · ${it.time}`}
+                  title={[it.level, it.sport, it.place, it.teacher, it.time].filter(Boolean).join(" · ")}
                 >
                   <div className="font-semibold">
                     {it.level}
                     {it.groups > 1 && <span className="opacity-75"> ×{it.groups}</span>}
                   </div>
+                  {it.teacher && <div className="font-medium">{it.teacher}</div>}
                   <div>{it.sport}</div>
                   <div className="flex items-center gap-1 opacity-80">
                     {it.outdoor && winter.has(seg) && <Snowflake size={10} />} {it.place}
@@ -475,29 +535,61 @@ function ResultView() {
         }}
       />
 
+      {ws.teachers.length > 0 && (
+        <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <h2 className="px-4 py-3 font-semibold">{t("result.who")} · {t(segmentKey(seg))}</h2>
+          <div className="max-h-[32rem] overflow-auto">
+            <table className="w-full text-sm" aria-label={t("result.who")}>
+              <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">
+                <tr>
+                  {(["day", "time", "teacher", "class", "sport", "place"] as const).map((k) => (
+                    <th key={k} scope="col" className="px-4 py-2 font-semibold">{t(`result.${k}`)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {listed.map((it, i) => (
+                  <tr key={i}>
+                    <td className="px-4 py-2">{ws.timetable!.days[it.day]}</td>
+                    <td className="whitespace-nowrap px-4 py-2 tabular-nums">{it.time}</td>
+                    <td className="px-4 py-2 font-medium">{it.teacher || t("result.nobody")}</td>
+                    <td className="px-4 py-2 font-medium">{it.level}{it.groups > 1 && ` ×${it.groups}`}</td>
+                    <td className="px-4 py-2">{it.sport}</td>
+                    <td className="px-4 py-2">
+                      <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: it.color }} />
+                      {it.place}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_18rem]">
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wider text-slate-500">
               <tr>
-                <th className="px-4 py-3">{t("result.level")}</th>
-                {[1, 2, 3].map((n) => (
+                <th className="px-4 py-3">{t(fixed ? "result.class" : "result.level")}</th>
+                {Array.from({ length: columns }, (_, i) => i + 1).map((n) => (
                   <th key={n} className="px-4 py-3">{t("result.period", { n })}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {usedLevels.map((l) => (
+              {planned.map((l) => (
                 <tr key={l.id}>
                   <td className="px-4 py-2.5 font-medium">
-                    {l.name} <span className="ml-1 text-xs text-slate-400">{t(`mode.${l.mode}`)}</span>
+                    {l.name} <span className="ml-1 whitespace-nowrap text-xs text-slate-400">{t(`mode.${l.mode}`)}</span>
                   </td>
-                  {[0, 1, 2].map((i) => {
+                  {Array.from({ length: columns }, (_, i) => {
                     const p = MODE_PERIODS[l.mode][i];
-                    const sp = p && ws.sports.find((s) => s.id === sol.plan[l.id][p]);
+                    const names = ((p && sol.plan[l.id][p]) || []).map((id) => ws.sports.find((s) => s.id === id)?.name).filter(Boolean);
                     return (
                       <td key={i} className="px-4 py-2.5" title={p ? t(periodKey(p)) : ""}>
-                        {sp ? sp.name : <span className="text-slate-300">—</span>}
+                        {names.length ? names.join(" + ") : <span className="text-slate-300">—</span>}
                       </td>
                     );
                   })}

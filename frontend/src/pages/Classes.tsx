@@ -1,24 +1,30 @@
 import { GraduationCap } from "lucide-react";
 import type { Key } from "../lib/i18n";
 import { MODE_PERIODS } from "../lib/periods";
+import { activitiesPerPeriod } from "../lib/teachers";
 import { TabIssues } from "../components/IssueList";
 import { useT } from "../prefs";
 import { RhythmEditor, Stepper } from "../components/RhythmEditor";
 import { LEVEL_PRESETS, useStore } from "../store";
-import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
 import type { Mode } from "../types";
 
 export function ClassesPage() {
   const t = useT();
   const s = useStore();
   const { ws } = s;
+  const fixed = ws.preferences.scheduling === "fixed";
+
+  /** Une classe qui a des cours sort seulement du niveau ; sans cours, elle disparaît. */
+  const drop = (id: string) =>
+    ws.teachers.some((x) => x.lessons.some((l) => l.classIds.includes(id))) ? s.updateClass(id, { levelId: null }) : s.removeClass(id);
 
   return (
     <>
       <PageHeader
         step={2}
         title={t("classes.title")}
-        subtitle={t("classes.subtitle")}
+        subtitle={t(fixed ? "classes.subtitleFixed" : "classes.subtitle")}
         actions={Object.entries(LEVEL_PRESETS).map(([k, names]) => (
           <Button key={k} size="sm" onClick={() => s.addLevels(names)}>
             + {t(`preset.${k}` as Key)}
@@ -37,10 +43,12 @@ export function ClassesPage() {
       ) : (
         <Board>
           {ws.levels.map((lv) => {
-            const periods = MODE_PERIODS[lv.mode].length;
+            const periods = MODE_PERIODS[lv.mode].length * activitiesPerPeriod(ws, lv);
+            const members = ws.classes.filter((c) => c.levelId === lv.id);
             return (
               <Column
                 key={lv.id}
+                width="w-80"
                 id={lv.id}
                 title={lv.name}
                 onRename={(name) => s.updateLevel(lv.id, { name })}
@@ -52,14 +60,40 @@ export function ClassesPage() {
                   options={[
                     { value: "trimestre", label: t("mode.trimestre") },
                     { value: "semestre", label: t("mode.semestre") },
+                    { value: "cycles", label: t("mode.cycles") },
                   ]}
                 />
-                <SectionLabel>{t("classes.rhythm")}</SectionLabel>
-                <RhythmEditor cycle={lv.cycle} onChange={(cycle) => s.updateLevel(lv.id, { cycle })} />
-                <div className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-1" title={t("classes.groupsHint")}>
-                  <span className="text-sm text-slate-700">{t("classes.groups")}</span>
-                  <Stepper value={lv.groups} min={1} max={20} label={t("classes.groupsHint")} onChange={(groups) => s.updateLevel(lv.id, { groups })} />
-                </div>
+                <Checkbox
+                  checked={lv.perSession}
+                  onChange={(perSession) => s.updateLevel(lv.id, { perSession })}
+                  label={t("classes.perSession")}
+                  hint={t("classes.perSessionHint")}
+                />
+                <p className="px-3 text-xs text-slate-500">{t("classes.perYear", { count: periods })}</p>
+                {fixed ? (
+                  <>
+                    <SectionLabel>{t("classes.members")}</SectionLabel>
+                    {members.map((c) => (
+                      <Chip key={c.id} label={c.name} onRemove={() => drop(c.id)} />
+                    ))}
+                    <AddPicker
+                      placeholder={t("classes.memberPlaceholder")}
+                      options={ws.classes}
+                      exclude={members.map((c) => c.id)}
+                      onPick={(id) => s.updateClass(id, { levelId: lv.id })}
+                      onCreate={(name) => s.addClass(name, lv.id)}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <SectionLabel>{t("classes.rhythm")}</SectionLabel>
+                    <RhythmEditor cycle={lv.cycle} onChange={(cycle) => s.updateLevel(lv.id, { cycle })} />
+                    <div className="flex items-center justify-between rounded-xl border border-slate-100 px-3 py-1" title={t("classes.groupsHint")}>
+                      <span className="text-sm text-slate-700">{t("classes.groups")}</span>
+                      <Stepper value={lv.groups} min={1} max={20} label={t("classes.groupsHint")} onChange={(groups) => s.updateLevel(lv.id, { groups })} />
+                    </div>
+                  </>
+                )}
                 <div className="flex items-center justify-between">
                   <SectionLabel>{t("classes.sports")}</SectionLabel>
                   <span className="text-xs text-slate-400">

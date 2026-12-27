@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { jsonRes, mockFetch, readyWs } from "./test/utils";
+import { fixedWs, jsonRes, mockFetch, readyWs } from "./test/utils";
 import type { Level } from "./types";
 import { emptyWorkspace, hydrate, LEGACY_LOCAL_KEY, localKey, newId, readLocal, useStore } from "./store";
 
@@ -80,7 +80,7 @@ describe("store", () => {
     useStore.setState({ ws: readyWs() });
     st().addLevels(["6E", "4e"]);
     expect(st().ws.levels.map((l) => l.name)).toEqual(["6e", "5e", "4e"]);
-    expect(st().ws.levels[2]).toMatchObject({ groups: 1, cycle: [[120]] });
+    expect(st().ws.levels[2]).toMatchObject({ groups: 1, mode: "cycles", cycle: [[120, 60]], perSession: false });
     st().updateLevel("l6", { name: "Sixième" });
     st().updateLevel("nope", { name: "?" });
     st().removeLevel("l5");
@@ -111,8 +111,53 @@ describe("store", () => {
     expect(hydrate({}).levels).toEqual([]);
     const old = { id: "a", name: "6e", mode: "trimestre", sportIds: [] } as unknown as Level;
     expect(hydrate({ levels: [old, readyWs().levels[1]] }).levels).toEqual([
-      { ...old, groups: 1, cycle: [[120]] },
+      { ...old, groups: 1, cycle: [[120]], perSession: false },
       readyWs().levels[1],
     ]);
+  });
+});
+
+describe("profs et classes", () => {
+  const load = () => useStore.setState({ ws: fixedWs() });
+  it("ajoute, modifie et supprime un prof", () => {
+    load();
+    const id = st().addTeacher("Eve");
+    st().updateTeacher(id, { placeIds: ["p1"] });
+    expect(st().ws.teachers[2]).toEqual({ id, name: "Eve", placeIds: ["p1"], lessons: [] });
+    st().removePlace("p1");
+    expect(st().ws.teachers.every((x) => x.placeIds.length === 0)).toBe(true);
+    st().removeTeacher(id);
+    expect(st().ws.teachers).toHaveLength(2);
+  });
+  it("une classe supprimée quitte les cours, un cours sans classe disparaît", () => {
+    load();
+    st().removeClass("a");
+    expect(st().ws.teachers.map((x) => x.lessons.map((l) => l.classIds))).toEqual([[["c"]], [["b"]]]);
+  });
+  it("retrouve une classe par son nom et la change de niveau", () => {
+    load();
+    expect(st().addClass(" 6EA ", "l5")).toBe("a");
+    expect(st().ws.classes[0].levelId).toBe("l5");
+    st().addClass("4eA", null);
+    expect(st().ws.classes).toHaveLength(4);
+    st().removeLevel("l5");
+    expect(st().ws.classes.map((c) => c.levelId)).toEqual([null, "l6", null, null]);
+  });
+  it("les niveaux du collège ont leurs règles", () => {
+    useStore.setState({ ws: emptyWorkspace() });
+    st().addLevels(["6e", "5e"]);
+    expect(st().ws.levels).toMatchObject([{ mode: "trimestre", perSession: true }, { mode: "cycles", perSession: false }]);
+  });
+  it("applique un import sans toucher aux sports, et garde l'espace si rien n'a été lu", () => {
+    const report = { teachers: [{ id: "t1", name: "Ada", lessons: 2, classes: ["6eA"] }], ignored: [], problems: [] };
+    useStore.setState({ ws: { ...emptyWorkspace(), sports: readyWs().sports } });
+    st().applyImport({ workspace: { ...fixedWs(), sports: [] }, ...report });
+    expect(st().ws.teachers).toHaveLength(2);
+    expect(st().ws.sports).toHaveLength(1);
+    expect(st().importReport).toEqual(report);
+    st().applyImport({ workspace: emptyWorkspace(), ...report, teachers: [] });
+    expect(st().ws.teachers).toHaveLength(2);
+    st().closeReport();
+    expect(st().importReport).toBeNull();
   });
 });

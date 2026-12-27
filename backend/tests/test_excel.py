@@ -164,7 +164,7 @@ def test_export_multi_en_with_violations():
                    [place("field", slots(tt), outdoor=True)], maxWinterViolations=5)
     res = solve(ws)
     assert res.status == "relaxed" and len(res.solutions) == 1
-    extra = Solution(index=1, plan={"L": {"S1": "foot"}}, assignments=[],
+    extra = Solution(index=1, plan={"L": {"S1": ["foot"]}}, assignments=[],
                      violations=[Violation(rule="custom", message="raw message")])
     wb = load_workbook(io.BytesIO(export_solutions(ws, [res.solutions[0], extra], "en")))
     assert wb.sheetnames == ["Solution 1", "Solution 2"]

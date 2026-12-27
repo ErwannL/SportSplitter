@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CalendarDays, Minus, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { PageHeader } from "../components/ui";
 import { useT } from "../prefs";
 import { useStore } from "../store";
@@ -95,6 +96,12 @@ export function ConfigurationPage() {
           <SlidersHorizontal size={18} className="text-indigo-600" /> {t("config.fill")}
         </h2>
         <p className="mb-6 text-sm text-slate-500">{t("config.fillHint")}</p>
+        {pref.scheduling === "fixed" && (
+          <p className="-mt-3 mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            {t("config.fixedNote")}{" "}
+            <Link to="/profs" className="font-semibold underline">{t("nav.teachers")}</Link>
+          </p>
+        )}
         <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
           <div className="space-y-6">
             <Choice

@@ -46,6 +46,24 @@ FR: dict[str, str] = {
                           "{count} classes en même temps : le sport est ignoré pour ce niveau."),
     "no_level": "Aucun niveau n'est configuré.",
     "level_no_session": "Le niveau « {level} » n'a aucune séance dans son rythme.",
+    "no_teacher_lesson": "Aucun professeur n'a de cours : importez les emplois du temps des professeurs.",
+    "teacher_no_lesson": "« {teacher} » n'a aucun cours d'EPS.",
+    "class_no_level": "La classe « {level} » n'a pas de niveau.",
+    "lesson_off_grid": "Le cours de « {teacher} » le {day} à {time} est en dehors de la grille.",
+    "teacher_overlap": ("« {level} » a plusieurs professeurs à la même heure ({teachers}, {day} à {time}) : "
+        "ils seront ensemble."),
+    "class_no_sport": ("« {level} » n'a aucun sport possible : aucun lieu de ses sports n'est disponible "
+        "pendant ses cours."),
+    "few_sports": "« {level} » n'a que {count} sport(s) possible(s) pour {periods} activités dans l'année.",
+    "sport_unusable": "« {sport} » est ignoré pour {classes} ({level}) : aucun lieu possible pendant leurs cours.",
+    "course_no_place": ("« {level} » avec {teacher} n'a aucun lieu libre le {day} à {time} ({period}) : "
+        "{count} professeur(s) ont cours en même temps."),
+    "not_enough_teachers": ("{count} professeur(s) ne suffisent pas pour encadrer toutes les classes en même "
+        "temps dans leurs lieux."),
+    "priority_overload": ("Trop de classes ont cours en même temps pour que chacune fasse {sports} dans l'année : "
+                          "tout tiendrait si ce n'était pas obligatoire."),
+    "no_teacher": "Aucun professeur disponible pour « {level} » à « {place} » ({period}).",
+    "same_level_place": "Plusieurs classes de « {level} » partagent « {place} ».",
     "row_no_duration": "Le créneau « {row} » n'a pas d'heure de début et de fin lisible.",
 }
 
@@ -87,12 +105,31 @@ EN: dict[str, str] = {
                           "once: the sport is ignored for this level."),
     "no_level": "No level is set up.",
     "level_no_session": "Level “{level}” has no session in its rhythm.",
+    "no_teacher_lesson": "No teacher has any lesson: import the teachers' timetables.",
+    "teacher_no_lesson": "“{teacher}” has no PE lesson.",
+    "class_no_level": "Class “{level}” has no level.",
+    "lesson_off_grid": "The lesson of “{teacher}” on {day} at {time} is outside the grid.",
+    "teacher_overlap": ("“{level}” has several teachers at the same time ({teachers}, {day} at {time}): they "
+        "will be together."),
+    "class_no_sport": "“{level}” has no possible sport: no place of its sports is available during its lessons.",
+    "few_sports": "“{level}” only has {count} possible sport(s) for {periods} activities in the year.",
+    "sport_unusable": "“{sport}” is ignored for {classes} ({level}): no possible place during their lessons.",
+    "course_no_place": ("“{level}” with {teacher} has no free place on {day} at {time} ({period}): {count} "
+        "teacher(s) have a lesson at the same time."),
+    "not_enough_teachers": ("{count} teacher(s) are not enough to supervise all the classes at the same time in "
+        "their places."),
+    "priority_overload": ("Too many classes have lessons at the same time for each of them to do {sports} in the "
+                          "year: everything would fit if it were not mandatory."),
+    "no_teacher": "No teacher available for “{level}” at “{place}” ({period}).",
+    "same_level_place": "Several classes of “{level}” share “{place}”.",
     "row_no_duration": "Slot “{row}” has no readable start and end time.",
 }
 
 PERIODS_I18N = {
-    "fr": {"T1": "1er trimestre", "T2": "2e trimestre", "T3": "3e trimestre", "S1": "1er semestre", "S2": "2e semestre"},
-    "en": {"T1": "1st term", "T2": "2nd term", "T3": "3rd term", "S1": "1st semester", "S2": "2nd semester"},
+    "fr": {"T1": "1er trimestre", "T2": "2e trimestre", "T3": "3e trimestre", "S1": "1er semestre", "S2": "2e semestre",
+           "P1": "1re période", "P2": "2e période", "P3": "3e période", "P4": "4e période"},
+    "en": {"T1": "1st term", "T2": "2nd term", "T3": "3rd term", "S1": "1st semester", "S2": "2nd semester",
+           "P1": "1st period", "P2": "2nd period", "P3": "3rd period", "P4": "4th period"},
 }
 
 

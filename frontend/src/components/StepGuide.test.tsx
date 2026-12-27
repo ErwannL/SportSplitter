@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { useStore } from "../store";
-import { readyWs, renderAt, setWs } from "../test/utils";
+import { fixedWs, readyWs, renderAt, setWs } from "../test/utils";
 import { StepGuide } from "./StepGuide";
 
 const next = () => screen.queryByText(/Étape suivante/);
@@ -26,7 +26,7 @@ describe("StepGuide", () => {
     const ws = readyWs();
     ws.levels = [];
     ws.places[0].availability = {};
-    ws.levels = [{ id: "x", name: "6e", mode: "trimestre", sportIds: [], groups: 1, cycle: [[60]] }];
+    ws.levels = [{ id: "x", name: "6e", mode: "trimestre", sportIds: [], groups: 1, cycle: [[60]], perSession: false }];
     setWs({ ...ws });
     renderAt(<StepGuide />, "/");
     expect(next()).toHaveTextContent("Classes");
@@ -37,6 +37,18 @@ describe("StepGuide", () => {
     setWs(ws);
     renderAt(<StepGuide />, "/lieux");
     expect(next()).toHaveTextContent("Classes");
+  });
+  it("l'étape Profs est affichée, et proposée seulement quand les horaires viennent d'eux", () => {
+    const ws = fixedWs();
+    ws.teachers[0].lessons[0].day = "Samedi";
+    setWs(ws);
+    const { unmount } = renderAt(<StepGuide />, "/lieux");
+    expect(next()).toHaveTextContent("Profs");
+    unmount();
+    setWs(readyWs()); // aucun prof, SportSplitter fixe les horaires
+    renderAt(<StepGuide />, "/lieux");
+    expect(screen.getByTitle("Configurer les profs")).toHaveTextContent("5Profs");
+    expect(next()).toBeNull();
   });
   it("prêt : bouton générer hors planning", () => {
     setWs(readyWs());

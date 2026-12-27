@@ -1,0 +1,549 @@
+"""Professeurs : import de leurs emplois du temps, répartition des lieux et des sports, export."""
+
+from __future__ import annotations
+
+import io
+import json
+from collections import Counter
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from app import teachers_io
+from app.debug import summary
+from app.excel_io import export_solutions, parse_timetable, sheet_name, teacher_template
+from app.fixed import courses
+from app.grid import day_index, day_key, lesson_rows
+from app.schemas import PERIODS, Lesson, Level, SchoolClass, Settings, Teacher, Workspace
+from app.solver import solve
+from app.validation import validate
+
+from .factories import ALL, grid, level, place, slots, sport, workspace
+
+DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"]
+HOURS = [f"{h}h - {h + 1}h" for h in range(8, 18)]
+
+
+def book(cells: dict, hours=HOURS, days=DAYS, head=None, title="Feuil1", wb=None, merge=()) -> Workbook:
+    """Emploi du temps : ``cells`` = {(jour, ligne): texte}."""
+    if wb is None:
+        wb = Workbook()
+        wb.remove(wb.active)
+    sh = wb.create_sheet(title)
+    if head:
+        sh.append(head)
+    sh.append(["Heures", *days])
+    top = sh.max_row
+    for r, h in enumerate(hours):
+        sh.append([h, *[cells.get((d, r)) for d in range(len(days))]])
+    for d, r, n in merge:
+        sh.merge_cells(start_row=top + 1 + r, end_row=top + r + n, start_column=d + 2, end_column=d + 2)
+    return wb
+
+
+def data(wb: Workbook) -> bytes:
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def codes(res):
+    return {i.code for i in res.issues}
+
+
+def two_hours(cls: str, *starts) -> dict:
+    return {(d, r + k): cls for d, r in starts for k in range(2)}
+
+
+# ------------------------------------------------------------------ lecture
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("6eA", ("6e", "A")), ("6ème A", ("6e", "A")), ("6°a", ("6e", "A")), ("6 A", ("6e", "A")), ("601", ("6e", "1")),
+    ("5ème 2", ("5e", "2")), ("4e-B", ("4e", "B")), ("3e", ("3e", "")), ("2nde 4", ("2nde", "4")),
+    ("1ère B", ("1re", "B")), ("Tle 3", ("Terminale", "3")), ("Terminale", ("Terminale", "")),
+    ("Réunion", None), ("AS", None), ("8h30", None), ("12", None), ("500", ("5e", "0")),
+])
+def test_split_class(text, expected):
+    got = teachers_io.split_class(text)
+    assert (got or None) == expected or (text == "500" and got[0] == "5e")
+
+
+def test_read_cell():
+    read = teachers_io.read_cell
+    assert read("6eA", []) == ([("6e", "6eA")], "all", [])
+    assert read("EPS\n6ème A", []) == ([("6e", "6eA")], "all", [])
+    assert read("6eA, 6eB", [])[0] == [("6e", "6eA"), ("6e", "6eB")]
+    assert read("5eB sem. A", []) == ([("5e", "5eB")], "A", [])
+    assert read("5eB (semaine B)", [])[1] == "B"
+    assert read("3e1", [])[0] == [("3e", "3e 1")]
+    assert read("2nde 4", [])[0] == [("2nde", "2nde 4")]
+    assert read("CM1 B", ["CM1", "CM"])[0] == [("CM1", "CM1 B")]
+    assert read("Gymnase 6eA Dupont", []) == ([("6e", "6eA")], "all", [])
+    assert read("Réunion", []) == ([], "all", ["Réunion"])
+    assert read("3e", [])[0] == [("3e", "3e")]
+
+
+def test_days():
+    assert day_index("Lundi") == 0 and day_index("ven.") == 4 and day_index("Wednesday") == 2
+    assert day_index("Heures") is None and day_key("J1") == "j1" and day_key("MAR") == "Mardi"
+
+
+# ------------------------------------------------------------------ import
+
+
+def test_import_several_files_at_once():
+    a = book({**two_hours("6eA", (0, 0), (3, 2)), (2, 5): "AS"}, head=["Professeur", "Mme Martin"])
+    b = book({(0, 0): "5ème B", (1, 0): "x", (4, 8): "5eB sem A"}, merge=[(0, 0, 2)])
+    res = teachers_io.import_files(Workspace(), [("a.xlsx", data(a)), ("EDT_Dupont (2).xlsx", data(b))])
+    ws = res.workspace
+    assert [t.name for t in ws.teachers] == ["Mme Martin", "Dupont"] and res.problems == []
+    assert [(le.day, le.start, le.end) for le in ws.teachers[0].lessons] == [("Lundi", 480, 600), ("Jeudi", 600, 720)]
+    assert [(le.day, le.start, le.end, le.week) for le in ws.teachers[1].lessons] == [
+        ("Lundi", 480, 600, "all"), ("Vendredi", 960, 1020, "A")]
+    assert [(x.teacher, x.text, x.day, x.time) for x in res.ignored] == [("Mme Martin", "AS", "Mercredi", "13h")]
+    assert ws.preferences.scheduling == "fixed" and ws.preferences.saturday is False
+    # niveaux créés avec les règles du collège
+    lv = {x.name: x for x in ws.levels}
+    assert lv["6e"].per_session and lv["6e"].mode == "trimestre"
+    assert not lv["5e"].per_session and lv["5e"].mode == "cycles"
+    assert [c.name for c in ws.classes] == ["5eB", "6eA"]
+    assert ws.timetable.days == DAYS and len(ws.timetable.rows) == 10
+    assert res.teachers[0].classes == ["6eA"] and res.teachers[0].lessons == 2
+
+
+def test_import_one_workbook_with_one_sheet_per_teacher():
+    wb = book({(0, 0): "6eA"}, title="Mme Martin")
+    book({(0, 0): "6eB"}, title="M. Petit", wb=wb)
+    book({(0, 1): "6eC"}, title="Feuil3", wb=wb)
+    wb.create_sheet("vide")
+    book({(1, 1): "Réunion"}, title="Rien", wb=wb)
+    book({(1, 1): "6eA"}, title="Faux", wb=wb, hours=["matin"])
+    res = teachers_io.import_files(Workspace(), [("edt 2026.xlsx", data(wb))])
+    assert [t.name for t in res.workspace.teachers] == ["Mme Martin", "M. Petit", "Professeur Feuil3"]
+    assert [p.file for p in res.problems] == ["edt 2026.xlsx · Rien", "edt 2026.xlsx · Faux"]
+    assert res.ignored[0].text == "Réunion"
+
+
+def test_import_bad_file_does_not_stop_the_others_and_same_names_are_kept_apart():
+    ok = data(book({(0, 0): "6eA"}))
+    res = teachers_io.import_files(Workspace(), [("x.xlsx", b"nope"), ("edt.xlsx", ok), ("edt (1).xlsx", ok),
+                                                 ("edt (2).xlsx", ok)])
+    assert [t.name for t in res.workspace.teachers] == ["Professeur", "Professeur 2", "Professeur 3"]
+    assert [p.file for p in res.problems] == ["x.xlsx"]
+    nothing = teachers_io.import_files(Workspace(), [("x.xlsx", b"nope")])
+    assert nothing.workspace == Workspace()
+
+
+def test_teacher_name_label_without_name_falls_back_to_file():
+    res = teachers_io.import_files(Workspace(), [("Durand.xlsx", data(book({(0, 0): "6eA"}, head=["Professeur :"])))])
+    assert res.workspace.teachers[0].name == "Durand"
+
+
+def test_reimport_replaces_the_teacher_and_keeps_settings():
+    first = teachers_io.import_files(Workspace(), [("Durand.xlsx", data(book({(0, 0): "6eA", (0, 1): "6eB"})))])
+    ws = first.workspace
+    ws.teachers[0].place_ids = ["gym"]
+    ws.levels[0].sport_ids = ["foot"]
+    ws.levels[0].name = "6ème"
+    again = teachers_io.import_files(ws, [("durand.xlsx", data(book({(1, 0): "6eA"})))]).workspace
+    assert len(again.teachers) == 1 and again.teachers[0].place_ids == ["gym"]
+    assert [le.day for le in again.teachers[0].lessons] == ["Mardi"]
+    assert [c.name for c in again.classes] == ["6eA"] and len(again.levels) == 1  # 6eB n'est plus utilisée
+    assert ws.teachers[0].lessons[0].day == "Lundi"  # l'espace d'origine n'est pas modifié
+
+
+def test_import_into_an_existing_grid_keeps_places_and_closed_cells():
+    tt = grid(days=2, minutes=[60, 60, 60], closed={(0, 0), (1, 0)}, spans={(1, 0): 2})  # 8h-11h
+    tt.days = ["Lundi", "Mardi"]
+    ws = workspace(tt, [level("6e", ["foot"])], [], [
+        place("gym", slots(tt)), place("pool", {"0-1": ["Q1"]}), place("never", {})])
+    wb = book({(0, 0): "6eA", (0, 1): "6eA", (2, 3): "6eA"}, days=["Lundi", "Mardi", "Samedi"],
+              hours=["8h - 8h30", "8h30 - 9h", "9h - 10h", "11h - 12h"])
+    out = teachers_io.import_files(ws, [("Durand.xlsx", data(wb))]).workspace
+    assert out.timetable.days == ["Lundi", "Mardi", "Samedi"] and out.preferences.saturday
+    assert [(r.start, r.end) for r in out.timetable.rows] == [
+        ("8h", "8h30"), ("8h30", "9h"), ("9h", "10h"), ("10h", "11h"), ("11h", "12h")]
+    closed = {c.slot_id for c in out.timetable.cells if c.closed}
+    assert closed == {"1-0", "1-1", "1-2"}  # lundi 8h est rouvert : le professeur y a cours
+    gym, pool, never = out.places
+    assert gym.availability["0-2"] == ALL and gym.availability["2-4"] == ALL  # libre partout : le reste
+    assert pool.availability == {"0-2": ["Q1"]} and never.availability == {}
+
+
+def test_break_between_rows_does_not_split_a_lesson_but_lunch_does():
+    hours = ["8h - 8h55", "9h - 9h55", "10h10 - 11h05", "13h - 14h"]
+    wb = book({(0, 1): "6eA", (0, 2): "6eA", (0, 3): "6eA"}, hours=hours)
+    ws = teachers_io.import_files(Workspace(), [("D.xlsx", data(wb))]).workspace
+    assert [(le.start, le.end) for le in ws.teachers[0].lessons] == [(540, 665), (780, 840)]
+    assert lesson_rows(ws.timetable, ws.teachers[0].lessons[0]) == (0, 1, 2, ["0-1", "0-2"])
+    assert len(ws.timetable.rows) == 4  # pas de ligne pour les récréations
+
+
+def test_import_api(client):
+    ws = client.get("/api/workspace").json()
+    files = [("files", ("A.xlsx", data(book({(0, 0): "6eA"})))), ("files", ("B.xlsx", data(book({(0, 0): "5eA"}))))]
+    r = client.post("/api/teachers/import", files=files, data={"workspace": json.dumps(ws)})
+    assert r.status_code == 200 and [t["name"] for t in r.json()["teachers"]] == ["A", "B"]
+    assert client.get("/api/workspace").json()["teachers"] == []  # l'import n'enregistre rien lui-même
+    bad = client.post("/api/teachers/import", files=files, data={"workspace": "{"})
+    assert bad.status_code == 422
+    t = client.get("/api/teachers/template")
+    assert t.status_code == 200 and "profs" in t.headers["content-disposition"]
+
+
+def test_template_can_be_imported_back():
+    res = teachers_io.import_files(Workspace(), [("modele.xlsx", teacher_template())])
+    assert [t.name for t in res.workspace.teachers] == ["Prof 1"]
+    assert [c.name for c in res.workspace.classes] == ["5eB", "6eA"]
+
+
+def test_grid_without_known_day_names_or_readable_times():
+    tt = parse_timetable(data(book({}, days=["J1", "J2"])))
+    assert tt.days == ["J1", "J2"]
+    tt.rows[0].start = "?"  # ligne illisible : abandonnée, les autres gardent leurs cases
+    ws = workspace(tt, [], [], [])
+    out = teachers_io.import_files(ws, [("D.xlsx", data(book({(0, 1): "6eA"})))]).workspace
+    assert out.timetable.days == ["Lundi", "J1", "J2"] and len(out.timetable.rows) == 10
+
+
+def test_new_levels_follow_the_school_order():
+    ws = Workspace(levels=[level("Club", [])])
+    out = teachers_io.import_files(ws, [("D.xlsx", data(book({(0, 0): "3eA", (1, 0): "5eA", (2, 0): "6eA", (3, 0): "2nde 1"})))])
+    assert [lv.name for lv in out.workspace.levels] == ["Club", "6e", "5e", "3e", "2nde"]
+
+
+# ------------------------------------------------------------------ répartition
+
+
+def college(priority=False, **settings) -> Workspace:
+    """Cas réel : 5 professeurs, 14 classes, 2 séances de 2h par semaine et par classe."""
+    names = [f"{n}e{s}" for n in (6, 5, 4, 3) for s in ("ABCD" if n > 4 else "ABC")]
+    files = []
+    for i in range(5):
+        cells = {}
+        for j, cls in enumerate(names[i::5]):
+            cells |= two_hours(cls, (j, 0), (j, 6))
+            cells[j, 0], cells[j, 1] = cls, cls
+        files.append((f"Prof {'ABCDE'[i]}.xlsx", data(book(cells))))
+    ws = teachers_io.import_files(Workspace(), files).workspace
+    free = slots(ws.timetable)
+    ws.places = [place("gymnase", free), place("salle", free), place("dojo", free), place("mur", free),
+                 place("piscine", free), place("stade", free, outdoor=True, capacity=2)]
+    ws.sports = [sport("badminton", ["gymnase", "salle"]), sport("natation", ["piscine"], priority=priority),
+                 sport("judo", ["dojo"]), sport("escalade", ["mur"]), sport("course", ["stade"]),
+                 sport("gym", ["dojo", "gymnase"]), sport("basket", ["gymnase", "stade", "salle"])]
+    for lv in ws.levels:
+        lv.sport_ids = [s.id for s in ws.sports]
+    ws.settings = Settings(**{"maxSolutions": 3, "timeLimit": 20, **settings})
+    return ws
+
+
+def check(ws: Workspace, sol) -> None:
+    """Vérifie un planning sans passer par le solveur."""
+    levels = {lv.id: lv for lv in ws.levels}
+    sports = {s.id: s for s in ws.sports}
+    used: dict[tuple, set] = {}
+    for a in sol.assignments:
+        (pl,) = a.placements
+        assert pl.place_id in sports[a.sport_id].place_ids
+        for seg in PERIODS[a.period]:
+            for r in range(a.row, a.row + a.span):
+                used.setdefault((pl.place_id, a.week, a.day, r, seg), set()).add(pl.teacher_ids[0])
+    for (pid, *_), who in used.items():
+        assert len(who) <= next(p.capacity for p in ws.places if p.id == pid)
+    for c in ws.classes:
+        plan = sol.plan[c.id]
+        lv = levels[c.level_id]
+        flat = [s for chosen in plan.values() for s in chosen]
+        assert len(flat) == len(set(flat)) == (6 if lv.name == "6e" else 4)  # 6 activités en 6e, 4 ailleurs
+        for period, chosen in plan.items():
+            done = [a.sport_id for a in sorted(sol.assignments, key=lambda a: a.session)
+                    if a.class_id == c.id and a.period == period]
+            assert done == (chosen if lv.per_session else chosen * 2)
+
+
+def test_real_college_five_teachers():
+    ws = college()
+    res = solve(ws)
+    assert res.status == "ok", [i.message for i in res.issues]
+    assert len(res.solutions) == 3 and res.truncated
+    for sol in res.solutions:
+        check(ws, sol)
+        # chaque cours garde son professeur
+        assert Counter(a.placements[0].teacher_ids[0] for a in sol.assignments if a.period in ("T1", "P1")) == {
+            t.id: len(t.lessons) for t in ws.teachers}
+
+
+def test_priority_sport_that_cannot_fit_everywhere_is_explained():
+    """5 classes en même temps, une seule piscine, 4 périodes : impossible que chacune nage."""
+    res = solve(college(priority=True))
+    assert res.status == "infeasible" and res.issues[0].code == "priority_overload"
+    assert res.issues[0].params == {"sports": "Natation"} and "course_no_place" in codes(res)
+
+
+def small(lessons: dict[str, list[Lesson]], names: dict[str, str], places, sports, lv=None, tt=None, **settings):
+    """``lessons`` : professeur -> cours ; ``names`` : classe -> niveau."""
+    tt = tt or grid(days=2, minutes=[60, 60])
+    levels = lv or [level("6e", [s.id for s in sports], mode="semestre")]
+    ws = workspace(tt, levels, sports, places, **settings)
+    ws.teachers = [Teacher(id=t, name=t, lessons=ls) for t, ls in lessons.items()]
+    ws.classes = [SchoolClass(id=c, name=c, levelId=lid) for c, lid in names.items()]
+    ws.preferences.scheduling = "fixed"
+    return ws
+
+
+def at(*classes, day="J0", start=480, end=540, week="all") -> Lesson:
+    return Lesson(day=day, start=start, end=end, classIds=list(classes), week=week)
+
+
+FREE = ["0-0", "0-1", "1-0", "1-1"]
+
+
+def test_teacher_places_are_respected():
+    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE), place("salle", FREE)],
+               [sport("s", ["gym", "salle"]), sport("t", ["gym", "salle"])])
+    ws.teachers[0].place_ids = ["salle"]
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        assert {(a.class_id, a.placements[0].place_id) for a in sol.assignments} == {("a", "salle"), ("b", "gym")}
+
+
+def test_unavailable_places_are_not_used():
+    ws = small({"X": [at("a")]}, {"a": "6e"}, [place("gym", FREE), place("ferme", {"0-0": ["Q1"]})],
+               [sport("s", ["gym", "ferme"]), sport("t", ["gym"])])
+    assert {a.placements[0].place_id for s in solve(ws).solutions for a in s.assignments} == {"gym"}
+
+
+def test_no_free_place_names_the_blocked_lesson():
+    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE)],
+               [sport("s", ["gym"]), sport("t", ["gym"])])
+    res = solve(ws)
+    blocked = [i for i in res.issues if i.code == "course_no_place"]
+    assert res.status == "infeasible" and len(blocked) == 2  # une des deux classes, aux deux semestres
+    assert blocked[0].params["count"] == 2 and blocked[0].params["day"] == "J0"
+    assert blocked[0].params["time"] == "8h00" and blocked[0].target in ("X", "Y")
+
+
+def test_weeks_a_and_b_share_a_place():
+    ws = small({"X": [at("a", week="A")], "Y": [at("b", week="B")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE)],
+               [sport("s", ["gym"]), sport("t", ["gym"])])
+    res = solve(ws)
+    assert res.status == "ok" and res.solutions[0].weeks == 2
+    assert {(a.class_id, a.week) for a in res.solutions[0].assignments} == {("a", 0), ("b", 1)}
+    wb = load_workbook(io.BytesIO(export_solutions(ws, res.solutions[:1])))
+    assert [c.value for c in wb["Qui est où"][1]][:2] == ["Période", "Semaine"]
+
+
+def test_two_classes_together_count_once_and_stay_together():
+    ws = small({"X": [at("a", "b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE), place("salle", FREE)],
+               [sport("s", ["gym", "salle"]), sport("t", ["gym", "salle"])])
+    for sol in solve(ws).solutions:
+        by = {(a.class_id, a.period): (a.sport_id, a.placements[0].place_id) for a in sol.assignments}
+        assert all(by["a", p] == by["b", p] for p in ("S1", "S2"))
+
+
+def test_two_teachers_for_the_same_class_stay_together():
+    ws = small({"X": [at("a")], "Y": [at("a")]}, {"a": "6e"}, [place("gym", FREE), place("salle", FREE)],
+               [sport("s", ["gym", "salle"]), sport("t", ["gym", "salle"])])
+    res = solve(ws)
+    assert res.status == "ok" and "teacher_overlap" in codes(res)
+    for sol in res.solutions:
+        assert len({a.placements[0].place_id for a in sol.assignments if a.period == "S1"}) == 1
+
+
+def test_barrette_needs_two_classes_in_the_same_place():
+    sports = [sport("s", ["gym"], barrette=True, priority=True), sport("t", ["salle", "cour"])]
+    places = [place("gym", FREE, capacity=2), place("salle", FREE), place("cour", FREE)]
+    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, places, sports)
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        assert sol.plan["a"] == sol.plan["b"] and ["s"] in sol.plan["a"].values()
+    # seule sur son créneau : la barrette est ignorée et signalée
+    ws.teachers[1].lessons = [at("b", day="J1")]
+    res = solve(ws)
+    assert "sport_unusable" in codes(res) and res.solutions[0].plan["a"] == {"S1": ["t"], "S2": ["t"]}
+    # lieu trop petit pour réunir deux classes
+    ws.places[0].capacity = 1
+    assert "sport_unusable" in codes(solve(ws))
+
+
+def test_same_level_in_one_place():
+    def ws(rule):
+        return small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE, capacity=2)],
+                     [sport("s", ["gym"]), sport("t", ["gym"])], separatePlacesRule=rule)
+    assert solve(ws("hard")).status == "infeasible"
+    soft = solve(ws("soft"))
+    assert soft.status == "relaxed" and {v.rule for v in soft.solutions[0].violations} == {"same_level_place"}
+    assert solve(ws("off")).status == "ok"
+
+
+def test_soft_same_level_ignores_barrette_sports():
+    sports = [sport("s", ["gym"], barrette=True), sport("t", ["gym"])]
+    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE, capacity=2)], sports,
+               separatePlacesRule="soft")
+    res = solve(ws)
+    assert res.status == "relaxed" and len(res.solutions[0].violations) == 1
+
+
+def test_winter_rules():
+    def ws(rule):
+        return small({"X": [at("a")]}, {"a": "6e"}, [place("stade", FREE, outdoor=True)],
+                     [sport("s", ["stade"]), sport("t", ["stade"])], winterRule=rule)
+    soft = solve(ws("soft"))
+    assert soft.status == "relaxed" and soft.solutions[0].violations[0].rule == "winter_outdoor"
+    assert solve(ws("off")).status == "ok"
+    assert "class_no_sport" in codes(solve(ws("hard")))
+
+
+def test_not_enough_sports_repeats_or_refuses():
+    lv = [Level(id="6e", name="6e", mode="semestre", sportIds=["s", "gone"], perSession=True, cycle=[[60]])]
+    args = ({"X": [at("a"), at("a", day="J1")]}, {"a": "6e"}, [place("gym", FREE)], [sport("s", ["gym", "gone"])], lv)
+    res = solve(small(*args))
+    assert res.status == "ok" and "few_sports" in codes(res)
+    assert res.solutions[0].plan["a"] == {"S1": ["s", "s"], "S2": ["s", "s"]}
+    assert solve(small(*args, allowRepeat=False)).status == "infeasible"
+
+
+def test_priority_rules():
+    sports = [sport("p", ["gym"], priority=True), sport("q", ["gym"]), sport("r", ["gym"])]
+    base = ({"X": [at("a")]}, {"a": "6e"}, [place("gym", FREE)], sports)
+    for required in (True, False):
+        res = solve(small(*base, priorityRequired=required))
+        assert all(["p"] in s.plan["a"].values() for s in res.solutions)
+    too_many = [sport(x, ["gym"], priority=True) for x in "pqr"]
+    assert "too_many_priority" in codes(solve(small(*base[:3], too_many)))
+
+
+def test_time_limit_without_any_solution(monkeypatch):
+    from ortools.sat.python import cp_model
+    monkeypatch.setattr(cp_model.CpSolver, "solve", lambda *_: cp_model.UNKNOWN)
+    ws = small({"X": [at("a")]}, {"a": "6e"}, [place("gym", FREE)], [sport("s", ["gym"]), sport("t", ["gym"])])
+    assert "no_solution" in codes(solve(ws))
+
+
+def test_validation_of_teachers():
+    ws = small({"X": []}, {"a": "6e"}, [place("gym", FREE)], [sport("s", ["gym"])])
+    assert {i.code for i in validate(ws)} >= {"no_teacher_lesson"}
+    ws.teachers += [Teacher(id="Y", name="Y", lessons=[at("a", start=490), at("b", day="J9"), at("gone")])]
+    ws.classes.append(SchoolClass(id="b", name="b", levelId=None))
+    ws.levels.append(level("vide", [], cycle=[[]]))  # niveau sans classe : ignoré
+    got = [i.code for i in validate(ws)]
+    assert sorted(set(got)) == ["class_no_level", "lesson_off_grid", "teacher_no_lesson"]
+    assert got.count("lesson_off_grid") == 2
+    assert lesson_rows(None, at("a")) is None
+    assert [q.cls.id for q in courses(ws)] == []
+
+
+# ------------------------------------------------------------------ horaires placés par SportSplitter
+
+
+def auto(teachers, n_places=2, groups=2, **settings) -> Workspace:
+    tt = grid(days=2, minutes=[60, 60])
+    ids = [f"l{i}" for i in range(n_places)]
+    ws = workspace(tt, [level("6e", ["s"], groups=groups, mode="semestre")], [sport("s", ids)],
+                   [place(p, slots(tt)) for p in ids], **settings)
+    ws.teachers = teachers
+    return ws
+
+
+def test_auto_assigns_a_teacher_to_each_class_in_their_place():
+    ws = auto([Teacher(id="X", name="X", placeIds=["l1"]), Teacher(id="Y", name="Y")])
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        for a in sol.assignments:
+            assert {p.place_id: p.teacher_ids for p in a.placements} == {"l0": ["Y"], "l1": ["X"]}
+
+
+def test_auto_not_enough_teachers():
+    res = solve(auto([Teacher(id="X", name="X")]))
+    assert res.status == "infeasible" and codes(res) == {"not_enough_teachers"}
+    # même le lieu sans professeur attitré est refusé
+    both = [Teacher(id="X", name="X", placeIds=["l1"]), Teacher(id="Y", name="Y", placeIds=["l1"])]
+    assert codes(solve(auto(both))) == {"not_enough_teachers"}
+
+
+def test_auto_reports_a_class_without_teacher():
+    """Le nombre de professeurs suffit lieu par lieu, mais pas pour cette combinaison de lieux."""
+    from app.schemas import Assignment, Placement, Solution
+    from app.teachers import assign_all
+    ws = auto([Teacher(id="X", name="X", placeIds=["l0", "l1"]), Teacher(id="Y", name="Y", placeIds=["l2"])], 3)
+    a = Assignment(slotId="0-0", levelId="6e", period="S1", sportId="s", minutes=60,
+                   placements=[Placement(placeId="l0", groups=1), Placement(placeId="l1", groups=1)])
+    sol = Solution(index=0, plan={}, assignments=[a])
+    assign_all(ws, [sol])
+    assert [v.rule for v in sol.violations] == ["no_teacher"]
+    assert sorted(len(p.teacher_ids) for p in a.placements) == [0, 1]
+
+
+def test_auto_place_overloaded_with_teachers():
+    ws = auto([Teacher(id="X", name="X"), Teacher(id="Y", name="Y")], groups=1, n_places=1)
+    ws.timetable = grid(days=1, minutes=[60])
+    ws.levels.append(level("5e", ["s"], mode="semestre"))
+    assert codes(solve(ws)) == {"place_overloaded"}
+
+
+def test_auto_one_activity_per_session():
+    tt = grid(days=2, minutes=[60])
+    lv = Level(id="6e", name="6e", mode="trimestre", sportIds=list("abcdef"), perSession=True, cycle=[[60, 60]])
+    ws = workspace(tt, [lv], [sport(s, ["gym"]) for s in "abcdef"], [place("gym", slots(tt))])
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        assert sorted(s for chosen in sol.plan["6e"].values() for s in chosen) == list("abcdef")
+        for a in sol.assignments:
+            assert a.sport_id == sol.plan["6e"][a.period][a.session]
+    # moins de sports que de séances : on répète
+    lv.sport_ids = ["a"]
+    assert solve(ws).solutions[0].plan["6e"]["T1"] == ["a", "a"]
+
+
+def test_auto_solutions_with_the_same_places_share_the_teachers():
+    tt = grid(days=1, minutes=[60])
+    ws = workspace(tt, [level("6e", ["s", "t"], mode="semestre")], [sport("s", ["gym"]), sport("t", ["gym"])],
+                   [place("gym", slots(tt))])
+    ws.teachers = [Teacher(id="X", name="X")]
+    res = solve(ws)
+    assert len(res.solutions) == 2 and all(a.placements[0].teacher_ids == ["X"] for s in res.solutions
+                                           for a in s.assignments)
+
+
+# ------------------------------------------------------------------ export et diagnostic
+
+
+def test_export_says_who_is_where():
+    ws = small({"M/Mme [X]": [at("a")], "": [at("b", day="J1")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE)],
+               [sport("s", ["gym"]), sport("t", ["gym"])])
+    sol = solve(ws).solutions[0]
+    wb = load_workbook(io.BytesIO(export_solutions(ws, [sol])))
+    assert wb.sheetnames[:2] == ["Récapitulatif", "Qui est où"] and wb.sheetnames[-2:] == ["M Mme  X", "Prof"]
+    rows = list(wb["Qui est où"].iter_rows(values_only=True))
+    assert rows[0] == ("Période", "Jour", "Heure", "Professeur", "Classe", "Sport", "Lieu")
+    assert rows[1][:5] == ("Sept - Nov", "J0", "8h00 - 9h00", "M/Mme [X]", "a") and rows[1][6] == "Gym"
+    mine = [c for row in wb["M Mme  X"].iter_rows(values_only=True) for c in row if c and "Gym" in str(c)]
+    assert len(mine) == 4 and all(c.startswith("a · ") for c in mine)
+    assert "M/Mme [X]" in str([c.value for row in wb["Sept - Nov"].iter_rows() for c in row])
+    assert wb["Récapitulatif"]["A1"].value == "Classe" and wb["Récapitulatif"]["A2"].value == "a"
+    assert sheet_name(wb, "prof") == "prof 2" and sheet_name(wb, "qui est où") == "qui est où 2"
+
+
+def test_export_auto_without_a_teacher_says_so():
+    ws = auto([Teacher(id="X", name="Xavier"), Teacher(id="Y", name="Yann")])
+    sol = solve(ws).solutions[0]
+    sol.assignments[0].placements[0].teacher_ids = []
+    wb = load_workbook(io.BytesIO(export_solutions(ws, [sol])))
+    who = {row[3] for row in wb["Qui est où"].iter_rows(min_row=2, values_only=True)}
+    assert "à désigner" in who and who & {"Xavier", "Yann"}
+
+
+def test_debug_summary_lists_teachers():
+    ws = small({"X": [at("a", "zz", week="A"), at("a", day="J1")], "Y": []}, {"a": "6e"}, [place("gym", FREE)], [])
+    ws.teachers[0].place_ids = ["gym", "nope"]
+    ws.levels[0].per_session = True
+    text = summary(ws)
+    assert "X [X] : lieux Gym, <lieu supprimé nope>" in text and "Y [Y] : lieux tous" in text
+    assert "      classes : a\n" in text
+    assert "J0 8h-9h a + <classe supprimée zz> (semaine A)" in text and "une activité par séance" in text

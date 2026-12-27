@@ -147,7 +147,7 @@ def test_barrette_single_warning():
     diag = diagnose(ws)
     assert [(i.code, i.severity) for i in diag] == [("barrette_single", "warning")]
     res = solve(ws)
-    assert res.status == "ok" and all(s.plan["L"] == {"S1": "s", "S2": "s"} for s in res.solutions)
+    assert res.status == "ok" and all(s.plan["L"] == {"S1": ["s"], "S2": ["s"]} for s in res.solutions)
 
 
 def _split(rule, n_places=2, **settings):
@@ -226,11 +226,11 @@ def test_winter_soft_prefers_indoor():
                    [place("field", slots(tt), outdoor=True), place("hall", slots(tt))], winterRule="hard")
     res = solve(ws)
     assert res.status == "ok"
-    assert all(s.plan["L"]["T2"] == "gym" for s in res.solutions)
+    assert all(s.plan["L"]["T2"] == ["gym"] for s in res.solutions)
     ws.settings.winter_rule = "soft"
     ws.places.append(place("unused", slots(tt)))
     res = solve(ws)
-    assert res.status == "ok" and all(s.plan["L"]["T2"] == "gym" and not s.violations for s in res.solutions)
+    assert res.status == "ok" and all(s.plan["L"]["T2"] == ["gym"] and not s.violations for s in res.solutions)
 
 
 # --------------------------------------------------------------- sports choice
@@ -245,8 +245,8 @@ def test_priority_required():
     sp = [sport("a", ["gym"]), sport("b", ["gym"]), sport("c", ["gym"]), sport("p", ["gym"], priority=True)]
     res = solve(_choice(sp, maxSolutions=50))
     assert res.status == "ok"
-    assert all("p" in s.plan["L"].values() for s in res.solutions)
-    assert all(len(set(s.plan["L"].values())) == 3 for s in res.solutions)
+    assert all(["p"] in s.plan["L"].values() for s in res.solutions)
+    assert all(len({x for v in s.plan["L"].values() for x in v}) == 3 for s in res.solutions)
 
 
 def test_priority_impossible_and_too_many():
@@ -263,23 +263,23 @@ def test_priority_preferred():
     sp = [sport(x, ["gym"], priority=True) for x in "abcd"]
     res = solve(_choice(sp, priorityRequired=False, maxSolutions=3))
     assert res.status == "ok" and not codes(diagnose(_choice(sp, priorityRequired=False)))
-    assert all(len(set(s.plan["L"].values())) == 3 for s in res.solutions)
+    assert all(len({x for v in s.plan["L"].values() for x in v}) == 3 for s in res.solutions)
     # prioritaire disponible seulement au T1 : placé au T1 quand c'est possible
     tt = grid(days=1, minutes=[60])
     sp = [sport("a", ["gym"]), sport("b", ["gym"]), sport("c", ["gym"]), sport("p", ["q1"], priority=True)]
     places = [place("gym", slots(tt)), place("q1", {"0-0": ["Q1"]})]
     res = solve(_choice(sp, places, priorityRequired=False, maxSolutions=20))
-    assert res.status == "ok" and all(s.plan["L"]["T1"] == "p" for s in res.solutions)
+    assert res.status == "ok" and all(s.plan["L"]["T1"] == ["p"] for s in res.solutions)
 
 
 def test_allow_repeat():
     sp = [sport(x, ["gym"]) for x in "abc"]
     res = solve(_choice(sp, allowRepeat=False, maxSolutions=10))
-    assert res.status == "ok" and all(len(set(s.plan["L"].values())) == 3 for s in res.solutions)
+    assert res.status == "ok" and all(len({x for v in s.plan["L"].values() for x in v}) == 3 for s in res.solutions)
     res = solve(_choice(sp[:2], allowRepeat=False))
     assert res.status == "infeasible" and "not_enough_sports" in codes(res.issues)
     res = solve(_choice(sp[:2], maxSolutions=20))
-    assert res.status == "ok" and all(set(s.plan["L"].values()) == {"a", "b"} for s in res.solutions)
+    assert res.status == "ok" and all({x for v in s.plan["L"].values() for x in v} == {"a", "b"} for s in res.solutions)
 
 
 def test_truncated_and_distinct():
@@ -362,7 +362,7 @@ def test_impossible_sports_are_ignored_so_others_can_repeat():
     )
     res = solve(ws)
     assert res.status == "ok"
-    assert set(res.solutions[0].plan["6e"].values()) == {"foot"}  # tennis, bad et hand (1 seul lieu) ignorés
+    assert {x for v in res.solutions[0].plan["6e"].values() for x in v} == {"foot"}  # les autres sont ignorés
     warned = {i.params.get("sport") for i in res.issues if i.severity == "warning"}
     assert {"Tennis", "Hand", "Bad"} <= warned
     assert any(i.code == "barrette_capacity" for i in res.issues)

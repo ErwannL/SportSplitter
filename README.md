@@ -2,7 +2,7 @@
 
 > Propulsé par [Orqea](https://orqea.dev) · Développé par [Erwann Laplante](https://github.com/ErwannL)
 
-Génère automatiquement la répartition des sports d'EPS : quelle classe fait quel sport, à quelle période et dans quel lieu, à partir de l'emploi du temps de l'établissement.
+Génère automatiquement la répartition des sports d'EPS : quel professeur est où, avec quelle classe et quel sport, à chaque période, à partir des emplois du temps des professeurs (ou d'une grille vide de l'établissement).
 
 ## Démarrage rapide
 
@@ -24,17 +24,27 @@ make test          # pytest + vitest
 
 ## Parcours
 
-Les professeurs d'EPS indiquent quand l'EPS est possible ; SportSplitter construit l'emploi du temps des classes.
+Deux façons de travailler, au choix dans **Profs** (« Qui fixe les horaires ? ») :
 
-1. **Planning** : import de la grille vide des créneaux (Excel). Cliquez sur une case pour l'ouvrir ou la fermer.
+* **Emplois du temps des profs** : on dépose en une fois l'emploi du temps de chaque professeur, avec ses classes déjà dedans. Les cours ne bougent pas ; SportSplitter choisit le sport et le lieu de chaque classe, pour tous les professeurs en parallèle.
+* **SportSplitter** : on donne une grille vide, SportSplitter place lui-même les séances puis y répartit les professeurs (jamais deux séances en même temps pour l'un d'eux).
+
+Dans les deux cas, on peut **attribuer des lieux à un professeur** : il n'est alors placé que là.
+
+1. **Planning** : import des emplois du temps des professeurs (autant de fichiers que voulu, d'un coup) ou d'une grille vide des créneaux. Avec une grille vide, cliquez sur une case pour l'ouvrir ou la fermer.
 2. **Classes** : niveaux libres (6e, Terminale, L1… ou n'importe quel nom), avec :
    * un **rythme** sur 1 à 4 semaines, par exemple 1h par semaine, 2×2h30, 2h puis 4h en alternance, ou 4×1h / 2×1h30 / rien ;
    * le nombre de **classes en même temps** ;
-   * le fonctionnement par trimestre ou semestre, et les sports.
+   * l'année en 3 trimestres, 2 semestres ou **4 périodes**, et les sports ;
+   * **une activité différente par séance** (sinon, la même activité à toutes les séances de la semaine).
+
+   Au collège, les règles habituelles sont déjà réglées : 6e par trimestre avec une activité par séance (6 dans l'année) ; 5e, 4e et 3e avec la même activité aux deux séances et 4 activités dans l'année. Avec les emplois du temps des profs, le rythme et le nombre de classes sont remplacés par la liste des classes du niveau.
 3. **Sports** : *prioritaire* (toujours placé), *barrette* (les classes simultanées du niveau ensemble dans un lieu) et lieux possibles.
 4. **Lieux** : couleur, extérieur ou non, capacité (nombre de classes en même temps), disponibilités peintes sur la grille par période.
-5. Le bouton **Générer** se débloque quand tout est configuré.
-6. L'algorithme **place les séances** dans la grille (même créneau toute l'année), choisit le sport de chaque période et le lieu de chaque séance. Il énumère les solutions (200 au maximum par défaut). Si aucune n'existe, il propose les meilleurs compromis et indique la règle non respectée. Vous pouvez parcourir les solutions, semaine par semaine du cycle, puis télécharger la meilleure, celle affichée ou toutes (Excel).
+5. **Profs** : lieux attribués (aussi depuis la page Lieux), et cours de chacun, modifiables à la souris (une classe, ou plusieurs ensemble, toutes les semaines ou une sur deux).
+6. Le bouton **Générer** se débloque quand tout est configuré.
+7. L'algorithme place les séances (sauf si les horaires viennent des profs), choisit le sport de chaque période et le lieu de chaque séance. Il énumère les solutions (200 au maximum par défaut). Si aucune n'existe, il propose les meilleurs compromis et indique la règle non respectée. Vous pouvez parcourir les solutions, semaine par semaine du cycle, puis télécharger la meilleure, celle affichée ou toutes (Excel).
+8. Le résultat se filtre par professeur, classe ou lieu ; le tableau **Qui est où** donne jour, heure, professeur, classe, sport et lieu. L'Excel contient aussi une feuille « Qui est où » et une feuille par professeur.
 
 ## Interface
 
@@ -74,7 +84,17 @@ Le dump ne concerne que l'espace de l'utilisateur connecté. Le script télécha
 
 `make test` lance pytest et vitest avec une couverture exigée de 100 %.
 
-## Format Excel attendu
+## Format Excel : emplois du temps des profs
+
+Un fichier par professeur (son nom est celui du fichier, ou la case à droite de « Professeur »), ou un classeur avec une feuille par professeur. Même tableau que ci-dessous, avec la classe écrite dans chaque case où elle a EPS :
+
+* `6eA`, `6ème A`, `6°A`, `6A` et `601` sont reconnus ; `6eA, 6eB` = deux classes ensemble ; `5eB sem. A` = une semaine sur deux ;
+* tout autre texte (`AS`, `Réunion`…) est ignoré et listé dans le bilan de l'import, comme les fichiers illisibles ;
+* réimporter un professeur remplace ses cours ; la grille s'agrandit si un cours en dépasse.
+
+Un modèle est téléchargeable dans **Profs**.
+
+## Format Excel : grille vide
 
 | Heures   | Lundi | Mardi | Mercredi | … |
 |----------|-------|-------|----------|---|
@@ -88,7 +108,7 @@ Le dump ne concerne que l'espace de l'utilisateur connecté. Le script télécha
 
 ## Modèle de l'année
 
-L'année est découpée en 4 segments : Sept–Nov (T1), Déc–Janv (T2/S1), Févr–Mars (T2/S2), Avr–Juin (T3). Un lieu peut donc être partagé entre une classe au trimestre et une classe au semestre sans conflit. Par défaut, les segments d'hiver sont Déc–Janv et Févr–Mars : un lieu extérieur y est évité autant que possible.
+L'année est découpée en 4 segments : Sept–Nov (T1/S1/P1), Déc–Janv (T2/S1/P2), Févr–Mars (T2/S2/P3), Avr–Juin (T3/S2/P4). Des classes au trimestre, au semestre et en 4 périodes peuvent donc partager un lieu sans conflit. Par défaut, les segments d'hiver sont Déc–Janv et Févr–Mars : un lieu extérieur y est évité autant que possible.
 
 ## Règles du solveur
 
@@ -97,16 +117,17 @@ L'année est découpée en 4 segments : Sept–Nov (T1), Déc–Janv (T2/S1), F�
 | Séances placées sur des créneaux ouverts contigus de la bonne durée, même créneau toute l'année | stricte |
 | Séances d'un niveau dans une même semaine : sans chevauchement, sur des jours différents | réglable |
 | Classes simultanées d'un niveau hors barrette dans des lieux différents | réglable : obligatoire, souhaité (écarts limités) ou libre |
-| Un sport par période et par niveau ; chaque sport au plus une fois (au moins une fois s'il y a moins de sports que de périodes) | stricte |
+| Un sport par période et par niveau (par classe avec les emplois du temps des profs), ou un par séance si le niveau le demande ; chaque sport au plus une fois (au moins une fois s'il y a moins de sports que de périodes) | stricte |
 | Sport prioritaire toujours placé | stricte |
 | Lieu compatible avec le sport, disponible sur toute la période | stricte |
 | Capacité du lieu sur chaque créneau, chaque segment et chaque semaine réelle du cycle commun | stricte |
 | Barrette : au moins 2 classes simultanées, toutes dans le même lieu | stricte |
+| Un professeur n'a jamais deux séances en même temps et ne va que dans ses lieux, s'il en a | stricte |
 | Pas de lieu extérieur en hiver | réglable : souple (écarts limités, 1 par défaut), stricte ou ignorée |
 
 ## Structure
 
 ```
-backend/   FastAPI, solveur CP-SAT (app/solver.py), import/export Excel, tests pytest
+backend/   FastAPI, solveurs CP-SAT (app/solver.py : place les séances ; app/fixed.py : horaires des profs), import des profs (app/teachers_io.py), import/export Excel, tests pytest
 frontend/  React + TypeScript + Tailwind + Zustand, tests vitest
 ```

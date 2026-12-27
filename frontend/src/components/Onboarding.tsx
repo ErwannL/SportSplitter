@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { GraduationCap, MapPin, RotateCcw, Send, Upload, Volleyball, X } from "lucide-react";
+import { GraduationCap, MapPin, RotateCcw, Send, Upload, UsersRound, Volleyball, X } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 import type { Key } from "../lib/i18n";
 import { usePrefs, useT } from "../prefs";
@@ -11,7 +11,8 @@ const SLIDES: { icon: ReactNode; text: Key; title: Key }[] = [
   { icon: <GraduationCap size={18} />, title: "guide.step2", text: "onb.s2" },
   { icon: <Volleyball size={18} />, title: "guide.step3", text: "onb.s3" },
   { icon: <MapPin size={18} />, title: "guide.step4", text: "onb.s4" },
-  { icon: <Send size={18} />, title: "guide.step5", text: "onb.s5" },
+  { icon: <UsersRound size={18} />, title: "guide.step5", text: "onb.s5" },
+  { icon: <Send size={18} />, title: "guide.step6", text: "onb.s6" },
 ];
 
 /** Présentation animée du parcours à la première visite (réouvrable via « Guide »). */

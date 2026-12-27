@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .grid import fmt_time, lesson_rows
 from .messages import issue
 from .schemas import Issue, Workspace
 
@@ -21,11 +22,18 @@ def validate(ws: Workspace) -> list[Issue]:
 
     sports = {s.id: s for s in ws.sports}
     places = {p.id: p for p in ws.places}
+    fixed = ws.preferences.scheduling == "fixed"
     used_sports: set[str] = set()
+    if fixed:
+        issues += _teachers(ws)
+    # avec les emplois du temps des professeurs, seuls les niveaux qui ont une classe comptent
+    taught = {c.level_id for c in ws.classes}
     if not ws.levels:
         issues.append(issue("no_level", target_type="level"))
     for lv in ws.levels:
-        if not any(lv.cycle):
+        if fixed and lv.id not in taught:
+            continue
+        if not fixed and not any(lv.cycle):
             issues.append(issue("level_no_session", target=lv.id, target_type="level", level=lv.name))
         valid = [sid for sid in lv.sport_ids if sid in sports]
         if not valid:
@@ -48,6 +56,34 @@ def validate(ws: Workspace) -> list[Issue]:
         if key in seen:
             issues.append(issue("duplicate_level", target=lv.id, target_type="level", level=lv.name))
         seen.add(key)
+    return issues
+
+
+def _teachers(ws: Workspace) -> list[Issue]:
+    issues: list[Issue] = []
+    levels = {lv.id for lv in ws.levels}
+    names = {c.id: c.name for c in ws.classes}
+    if not any(t.lessons for t in ws.teachers):
+        return [issue("no_teacher_lesson", target_type="teacher")]
+    present: dict[tuple, list[str]] = {}
+    for t in ws.teachers:
+        if not t.lessons:
+            issues.append(issue("teacher_no_lesson", severity="warning", target=t.id, target_type="teacher",
+                                teacher=t.name))
+        for le in t.lessons:
+            if lesson_rows(ws.timetable, le) is None:
+                issues.append(issue("lesson_off_grid", target=t.id, target_type="teacher", teacher=t.name,
+                                    day=le.day, time=fmt_time(le.start)))
+            for cid in le.class_ids:
+                present.setdefault((cid, le.day, le.start, le.week), []).append(t.name)
+    used = {cid for cid, *_ in present}
+    for c in ws.classes:
+        if c.id in used and c.level_id not in levels:
+            issues.append(issue("class_no_level", target_type="teacher", level=c.name))
+    for (cid, day, start, _), who in present.items():
+        if len(who) > 1 and cid in names:
+            issues.append(issue("teacher_overlap", severity="warning", target_type="teacher", level=names[cid],
+                                teachers=", ".join(who), day=day, time=fmt_time(start)))
     return issues
 
 

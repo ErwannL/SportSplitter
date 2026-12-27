@@ -18,17 +18,23 @@ SEGMENT_LABELS = {
     "Q4": "Avr – Juin",
 }
 
-Mode = Literal["trimestre", "semestre"]
+# « cycles » : 4 périodes, donc 4 activités dans l'année (une par segment)
+Mode = Literal["trimestre", "semestre", "cycles"]
 PERIODS: dict[str, list[str]] = {
     "T1": ["Q1"],
     "T2": ["Q2", "Q3"],
     "T3": ["Q4"],
     "S1": ["Q1", "Q2"],
     "S2": ["Q3", "Q4"],
+    "P1": ["Q1"],
+    "P2": ["Q2"],
+    "P3": ["Q3"],
+    "P4": ["Q4"],
 }
 MODE_PERIODS: dict[str, list[str]] = {
     "trimestre": ["T1", "T2", "T3"],
     "semestre": ["S1", "S2"],
+    "cycles": ["P1", "P2", "P3", "P4"],
 }
 PERIOD_LABELS = {
     "T1": "1er trimestre",
@@ -36,6 +42,10 @@ PERIOD_LABELS = {
     "T3": "3e trimestre",
     "S1": "1er semestre",
     "S2": "2e semestre",
+    "P1": "1re période",
+    "P2": "2e période",
+    "P3": "3e période",
+    "P4": "4e période",
 }
 
 
@@ -84,6 +94,35 @@ class Level(Camel):
     groups: int = Field(1, ge=1, le=20)
     # rythme : une liste par semaine du cycle (1 à 4 semaines), chaque semaine = durées des séances en minutes
     cycle: list[list[int]] = Field(default_factory=lambda: [[120]], min_length=1, max_length=4)
+    # une activité différente à chaque séance de la semaine (sinon la même à toutes les séances)
+    per_session: bool = Field(False, alias="perSession")
+
+
+class SchoolClass(Camel):
+    """Une classe précise (6eA) ; ses séances sont dans les emplois du temps des professeurs."""
+
+    id: str
+    name: str
+    level_id: str | None = Field(None, alias="levelId")
+
+
+class Lesson(Camel):
+    """Un cours d'EPS dans l'emploi du temps d'un professeur. Les heures sont absolues (minutes depuis minuit) :
+    elles restent justes même si la grille commune change."""
+
+    day: str
+    start: int = Field(ge=0, le=1440)
+    end: int = Field(ge=0, le=1440)
+    class_ids: list[str] = Field(default_factory=list, alias="classIds")
+    week: Literal["all", "A", "B"] = "all"
+
+
+class Teacher(Camel):
+    id: str
+    name: str
+    # lieux attribués au professeur (vide = tous)
+    place_ids: list[str] = Field(default_factory=list, alias="placeIds")
+    lessons: list[Lesson] = Field(default_factory=list)
 
 
 class Sport(Camel):
@@ -131,6 +170,9 @@ class Preferences(Camel):
     fill_horizontal: Literal["left", "right", "none"] = Field("left", alias="fillHorizontal")
     # l'établissement a-t-il cours le samedi ? (modèle Excel et grille)
     saturday: bool = False
+    # auto : SportSplitter place les séances dans la grille ; fixed : les horaires viennent des
+    # emplois du temps des professeurs, il ne reste qu'à choisir les sports et les lieux
+    scheduling: Literal["auto", "fixed"] = "auto"
 
 
 class Workspace(Camel):
@@ -138,6 +180,8 @@ class Workspace(Camel):
     levels: list[Level] = Field(default_factory=list)
     sports: list[Sport] = Field(default_factory=list)
     places: list[Place] = Field(default_factory=list)
+    teachers: list[Teacher] = Field(default_factory=list)
+    classes: list[SchoolClass] = Field(default_factory=list)
     settings: Settings = Field(default_factory=Settings)
     preferences: Preferences = Field(default_factory=Preferences)
 
@@ -148,11 +192,13 @@ class Workspace(Camel):
 class Placement(Camel):
     place_id: str = Field(alias="placeId")
     groups: int
+    teacher_ids: list[str] = Field(default_factory=list, alias="teacherIds")
 
 
 class Assignment(Camel):
     slot_id: str = Field(alias="slotId")
     level_id: str = Field(alias="levelId")
+    class_id: str | None = Field(None, alias="classId")  # emplois du temps des professeurs seulement
     session: int = 0  # numéro de la séance dans sa semaine
     week: int = 0  # semaine du cycle du niveau (0 = A)
     day: int = 0
@@ -164,7 +210,7 @@ class Assignment(Camel):
     placements: list[Placement]
 
 
-TargetType = Literal["level", "sport", "place", "timetable"]
+TargetType = Literal["level", "sport", "place", "timetable", "teacher"]
 
 
 class Violation(Camel):
@@ -178,7 +224,8 @@ class Violation(Camel):
 
 class Solution(Camel):
     index: int
-    plan: dict[str, dict[str, str]]  # levelId -> period -> sportId
+    # niveau (ou classe, avec les emplois du temps des professeurs) -> période -> sports (un par séance si demandé)
+    plan: dict[str, dict[str, list[str]]]
     weeks: int = 1  # longueur du cycle commun (PPCM des cycles des niveaux)
     fill_cost: int = Field(0, alias="fillCost")  # écart au sens de remplissage préféré (plus bas = mieux)
     assignments: list[Assignment]

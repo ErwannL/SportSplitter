@@ -1,6 +1,6 @@
 export type Segment = "Q1" | "Q2" | "Q3" | "Q4";
-export type Mode = "trimestre" | "semestre";
-export type Period = "T1" | "T2" | "T3" | "S1" | "S2";
+export type Mode = "trimestre" | "semestre" | "cycles";
+export type Period = "T1" | "T2" | "T3" | "S1" | "S2" | "P1" | "P2" | "P3" | "P4";
 
 export interface TimeRow {
   label: string;
@@ -38,6 +38,34 @@ export interface Level {
   groups: number;
   /** rythme : une liste par semaine du cycle (1 à 4), durées des séances en minutes */
   cycle: number[][];
+  /** une activité différente à chaque séance de la semaine */
+  perSession: boolean;
+}
+
+/** Une classe précise (6eA). */
+export interface SchoolClass {
+  id: string;
+  name: string;
+  levelId: string | null;
+}
+
+export type LessonWeek = "all" | "A" | "B";
+
+/** Cours d'un professeur ; heures en minutes depuis minuit. */
+export interface Lesson {
+  day: string;
+  start: number;
+  end: number;
+  classIds: string[];
+  week: LessonWeek;
+}
+
+export interface Teacher {
+  id: string;
+  name: string;
+  /** lieux attribués (vide = tous) */
+  placeIds: string[];
+  lessons: Lesson[];
 }
 
 export interface Sport {
@@ -72,7 +100,7 @@ export interface Settings {
 }
 
 export type Params = Record<string, string | number>;
-export type TargetType = "level" | "sport" | "place" | "timetable";
+export type TargetType = "level" | "sport" | "place" | "timetable" | "teacher";
 
 export interface Me {
   sub: string;
@@ -87,6 +115,8 @@ export interface Preferences {
   fillHorizontal: "left" | "right" | "none";
   /** l'établissement a cours le samedi */
   saturday: boolean;
+  /** fixed : horaires des emplois du temps des profs ; auto : SportSplitter place les séances */
+  scheduling: "auto" | "fixed";
 }
 
 export interface Workspace {
@@ -94,6 +124,8 @@ export interface Workspace {
   levels: Level[];
   sports: Sport[];
   places: Place[];
+  teachers: Teacher[];
+  classes: SchoolClass[];
   settings: Settings;
   preferences: Preferences;
 }
@@ -101,11 +133,14 @@ export interface Workspace {
 export interface Placement {
   placeId: string;
   groups: number;
+  teacherIds?: string[];
 }
 
 export interface Assignment {
   slotId: string;
   levelId: string;
+  /** seulement avec les emplois du temps des profs */
+  classId?: string | null;
   period: Period;
   sportId: string;
   placements: Placement[];
@@ -128,7 +163,8 @@ export interface Violation {
 
 export interface Solution {
   index: number;
-  plan: Record<string, Partial<Record<Period, string>>>;
+  /** niveau (ou classe) -> période -> sports, un par séance si demandé */
+  plan: Record<string, Partial<Record<Period, string[]>>>;
   weeks: number;
   fillCost?: number;
   assignments: Assignment[];
@@ -150,4 +186,14 @@ export interface SolveResult {
   totalFound: number;
   truncated: boolean;
   issues: Issue[];
+}
+
+export interface ImportReport {
+  teachers: { id: string; name: string; lessons: number; classes: string[] }[];
+  ignored: { teacher: string; day: string; time: string; text: string }[];
+  problems: { file: string; message: string }[];
+}
+
+export interface ImportResult extends ImportReport {
+  workspace: Workspace;
 }

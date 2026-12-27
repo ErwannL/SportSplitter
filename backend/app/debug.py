@@ -7,6 +7,7 @@ import json
 import zipfile
 from datetime import datetime
 
+from .grid import fmt_time
 from .schemas import PERIODS, SolveResult, Workspace
 from .solver import fmt_minutes, solve
 
@@ -27,14 +28,29 @@ def summary(ws: Workspace) -> str:
             line = "".join(("#" if c.closed else ".") * c.row_span for c in cells)
             out.append(f"  {day:<10} {line}   (. ouvert, # fermé)")
     names = {s.id: s.name for s in ws.sports}
+    if ws.teachers:
+        classes = {c.id: c.name for c in ws.classes}
+        places = {p.id: p.name for p in ws.places}
+        out.append(f"\nPROFESSEURS ({len(ws.teachers)}), horaires : {ws.preferences.scheduling}")
+        for t in ws.teachers:
+            where = ", ".join(places.get(p, f"<lieu supprimé {p}>") for p in t.place_ids) or "tous"
+            out.append(f"  - {t.name} [{t.id}] : lieux {where}")
+            for le in t.lessons:
+                who = " + ".join(classes.get(c, f"<classe supprimée {c}>") for c in le.class_ids)
+                week = "" if le.week == "all" else f" (semaine {le.week})"
+                out.append(f"      {le.day} {fmt_time(le.start)}-{fmt_time(le.end)} {who}{week}")
     pnames = {p.id: p.name for p in ws.places}
     out.append(f"\nNIVEAUX ({len(ws.levels)})")
     for lv in ws.levels:
         rhythm = " | ".join(f"S{chr(65 + w)}: " + (" + ".join(fmt_minutes(m) for m in week) or "rien")
                             for w, week in enumerate(lv.cycle))
         sports = ", ".join(names.get(s, f"<sport supprimé {s}>") for s in lv.sport_ids) or "aucun"
-        out.append(f"  - {lv.name} [{lv.id}] : {lv.mode}, {lv.groups} classe(s) simultanée(s), rythme {rhythm}, "
+        each = "une activité par séance, " if lv.per_session else ""
+        out.append(f"  - {lv.name} [{lv.id}] : {lv.mode}, {each}{lv.groups} classe(s) simultanée(s), rythme {rhythm}, "
                    f"sports : {sports}")
+        members = [c.name for c in ws.classes if c.level_id == lv.id]
+        if members:
+            out.append(f"      classes : {', '.join(members)}")
     out.append(f"\nSPORTS ({len(ws.sports)})")
     for sp in ws.sports:
         flags = [f for f, on in (("prioritaire", sp.priority), ("barrette", sp.barrette)) if on]

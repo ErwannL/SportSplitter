@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { api } from "./lib/api";
 import { placeColor } from "./lib/colors";
 import { norm } from "./lib/readiness";
-import type { Issue, Level, Place, Preferences, Settings, SolveResult, Sport, Timetable, Workspace } from "./types";
+import type { ImportReport, ImportResult, Issue, Level, Place, Preferences, SchoolClass, Settings, SolveResult, Sport, Teacher, Timetable, Workspace } from "./types";
 
 export const LEVEL_PRESETS: Record<string, string[]> = {
   Primaire: ["CP", "CE1", "CE2", "CM1", "CM2"],
@@ -10,6 +10,28 @@ export const LEVEL_PRESETS: Record<string, string[]> = {
   Lycée: ["2nde", "1re", "Terminale"],
   Université: ["L1", "L2", "L3", "M1", "M2"],
 };
+
+/**
+ * Règles habituelles du collège : en 6e, une activité différente par séance et par trimestre (6 dans l'année) ;
+ * en 5e, 4e et 3e, la même activité aux deux séances et 4 activités dans l'année.
+ */
+const LEVEL_DEFAULTS: Record<string, Partial<Level>> = {
+  "6e": { perSession: true, cycle: [[120, 120]] },
+  "5e": { mode: "cycles", cycle: [[120, 60]] },
+  "4e": { mode: "cycles", cycle: [[120, 60]] },
+  "3e": { mode: "cycles", cycle: [[120, 60]] },
+};
+
+const newLevel = (name: string): Level => ({
+  id: newId("lvl"),
+  name,
+  mode: "trimestre",
+  sportIds: [],
+  groups: 1,
+  cycle: [[120]],
+  perSession: false,
+  ...structuredClone(LEVEL_DEFAULTS[name] ?? {}),
+});
 
 /** Ancienne clé (avant les comptes), migrée vers la clé de l'utilisateur à sa première connexion. */
 export const LEGACY_LOCAL_KEY = "sportsplitter.workspace";
@@ -51,7 +73,7 @@ export const defaultSettings = (): Settings => ({
   timeLimit: 20,
 });
 
-export const defaultPreferences = (): Preferences => ({ fillVertical: "top", fillHorizontal: "left", saturday: false });
+export const defaultPreferences = (): Preferences => ({ fillVertical: "top", fillHorizontal: "left", saturday: false, scheduling: "auto" });
 
 export const SATURDAY = "Samedi";
 
@@ -81,6 +103,8 @@ export const emptyWorkspace = (): Workspace => ({
   levels: [],
   sports: [],
   places: [],
+  teachers: [],
+  classes: [],
   settings: defaultSettings(),
   preferences: defaultPreferences(),
 });
@@ -89,7 +113,7 @@ export const emptyWorkspace = (): Workspace => ({
 export const hydrate = (ws: Partial<Workspace>): Workspace => ({
   ...emptyWorkspace(),
   ...ws,
-  levels: (ws.levels ?? []).map((l) => ({ ...l, groups: l.groups ?? 1, cycle: l.cycle ?? [[120]] })),
+  levels: (ws.levels ?? []).map((l) => ({ ...l, groups: l.groups ?? 1, cycle: l.cycle ?? [[120]], perSession: l.perSession ?? false })),
   settings: { ...defaultSettings(), ...ws.settings },
   preferences: { ...defaultPreferences(), ...ws.preferences },
 });
@@ -106,12 +130,24 @@ interface State {
   result: SolveResult | null;
   /** Problèmes du dernier calcul impossible ; gardés (marqués « périmés ») après modification. */
   lastIssues: { issues: Issue[]; stale: boolean } | null;
+  /** Bilan du dernier import d'emplois du temps de profs (affiché jusqu'à sa fermeture). */
+  importReport: ImportReport | null;
   /** utilisateur connecté (clé de la sauvegarde locale) */
   sub: string;
   load: (sub: string) => Promise<void>;
   /** Déconnexion : vide l'état en mémoire (la copie locale de l'utilisateur est gardée). */
   clear: () => void;
   setTimetable: (t: Timetable | null) => void;
+  applyImport: (r: ImportResult) => void;
+  closeReport: () => void;
+  addTeacher: (name: string) => string;
+  updateTeacher: (id: string, patch: Partial<Teacher>) => void;
+  removeTeacher: (id: string) => void;
+  /** Crée la classe (ou retrouve celle du même nom) et la met dans ce niveau. */
+  addClass: (name: string, levelId: string | null) => string;
+  updateClass: (id: string, patch: Partial<SchoolClass>) => void;
+  /** Supprime la classe et ses cours. */
+  removeClass: (id: string) => void;
   addLevel: (name?: string) => string;
   addLevels: (names: string[]) => void;
   updateLevel: (id: string, patch: Partial<Level>) => void;
@@ -164,6 +200,7 @@ export const useStore = create<State>((set, get) => {
     save: "idle",
     result: null,
     lastIssues: null,
+    importReport: null,
 
     sub: "",
 
@@ -188,18 +225,58 @@ export const useStore = create<State>((set, get) => {
     clear: () => {
       clearTimeout(timer);
       pending = false;
-      set({ ws: emptyWorkspace(), loaded: false, sub: "", result: null, lastIssues: null, save: "idle" });
+      set({ ws: emptyWorkspace(), loaded: false, sub: "", result: null, lastIssues: null, importReport: null, save: "idle" });
     },
 
     setTimetable: (t) => mutate((ws) => ({ ...ws, timetable: t })),
 
-    addLevel(name) {
-      const id = newId("lvl");
+    applyImport({ workspace, ...report }) {
+      if (report.teachers.length) {
+        // le serveur ne touche ni aux sports ni aux règles
+        const { timetable, places, levels, teachers, classes, preferences } = workspace;
+        mutate((ws) => hydrate({ ...ws, timetable, places, levels, teachers, classes, preferences }));
+      }
+      set({ importReport: report });
+    },
+    closeReport: () => set({ importReport: null }),
+
+    addTeacher(name) {
+      const id = newId("prf");
+      mutate((ws) => ({ ...ws, teachers: [...ws.teachers, { id, name, placeIds: [], lessons: [] }] }));
+      return id;
+    },
+    updateTeacher: (id, patch) =>
+      mutate((ws) => ({ ...ws, teachers: ws.teachers.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+    removeTeacher: (id) => mutate((ws) => ({ ...ws, teachers: ws.teachers.filter((x) => x.id !== id) })),
+
+    addClass(name, levelId) {
+      const existing = get().ws.classes.find((c) => norm(c.name) === norm(name));
+      if (existing) {
+        get().updateClass(existing.id, { levelId });
+        return existing.id;
+      }
+      const id = newId("cls");
+      mutate((ws) => ({ ...ws, classes: [...ws.classes, { id, name, levelId }] }));
+      return id;
+    },
+    updateClass: (id, patch) =>
+      mutate((ws) => ({ ...ws, classes: ws.classes.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
+    removeClass: (id) =>
       mutate((ws) => ({
         ...ws,
-        levels: [...ws.levels, { id, name: name ?? `Niveau ${ws.levels.length + 1}`, mode: "trimestre", sportIds: [], groups: 1, cycle: [[120]] }],
-      }));
-      return id;
+        classes: ws.classes.filter((c) => c.id !== id),
+        teachers: ws.teachers.map((x) => ({
+          ...x,
+          lessons: x.lessons
+            .map((l) => ({ ...l, classIds: l.classIds.filter((c) => c !== id) }))
+            .filter((l) => l.classIds.length > 0),
+        })),
+      })),
+
+    addLevel(name) {
+      const level = newLevel(name ?? `Niveau ${get().ws.levels.length + 1}`);
+      mutate((ws) => ({ ...ws, levels: [...ws.levels, level] }));
+      return level.id;
     },
 
     addLevels(names) {
@@ -207,7 +284,7 @@ export const useStore = create<State>((set, get) => {
         const known = new Set(ws.levels.map((l) => norm(l.name)));
         const extra = names
           .filter((n) => !known.has(norm(n)))
-          .map((name): Level => ({ id: newId("lvl"), name, mode: "trimestre", sportIds: [], groups: 1, cycle: [[120]] }));
+          .map(newLevel);
         return { ...ws, levels: [...ws.levels, ...extra] };
       });
     },
@@ -215,7 +292,11 @@ export const useStore = create<State>((set, get) => {
     updateLevel: (id, patch) =>
       mutate((ws) => ({ ...ws, levels: ws.levels.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
 
-    removeLevel: (id) => mutate((ws) => ({ ...ws, levels: ws.levels.filter((l) => l.id !== id) })),
+    removeLevel: (id) => mutate((ws) => ({
+        ...ws,
+        levels: ws.levels.filter((l) => l.id !== id),
+        classes: ws.classes.map((c) => (c.levelId === id ? { ...c, levelId: null } : c)),
+      })),
 
     addSport(name) {
       const existing = get().ws.sports.find((s) => norm(s.name) === norm(name));
@@ -264,6 +345,7 @@ export const useStore = create<State>((set, get) => {
         ...ws,
         places: ws.places.filter((p) => p.id !== id),
         sports: ws.sports.map((s) => ({ ...s, placeIds: s.placeIds.filter((p) => p !== id) })),
+        teachers: ws.teachers.map((x) => ({ ...x, placeIds: x.placeIds.filter((p) => p !== id) })),
       })),
 
     updatePreferences: (patch) =>
