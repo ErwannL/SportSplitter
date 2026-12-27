@@ -60,6 +60,7 @@ FR: dict[str, str] = {
     "sport_again": "« {level} » fait « {sport} » plusieurs fois : les lieux de ses autres sports sont pleins.",
     "duplicate_class": "Plusieurs classes portent le même nom : {classes}.",
     "class_no_lesson": "Aucun professeur n'a cours avec : {classes}. Ces classes ne sont pas dans le planning.",
+    "maybe_better": "Le calcul s'est arrêté avant la fin : un planning avec moins d'écarts existe peut-être.",
     "too_long": "Le calcul n'a pas eu le temps de trouver un planning, mais rien ne prouve que c'est impossible.",
     "sport_too_small": ("« {sport} » : ses lieux ne peuvent recevoir que {count} classe(s) de « {level} » dans "
                         "l'année, alors que les {need} doivent en faire."),
@@ -122,6 +123,7 @@ EN: dict[str, str] = {
     "sport_again": "“{level}” does “{sport}” several times: the places of its other sports are full.",
     "duplicate_class": "Several classes have the same name: {classes}.",
     "class_no_lesson": "No teacher has a lesson with: {classes}. These classes are not in the planning.",
+    "maybe_better": "The calculation stopped before the end: a planning with fewer exceptions may exist.",
     "too_long": "The calculation ran out of time before finding a planning, but nothing proves it is impossible.",
     "sport_too_small": ("“{sport}”: its places can only take {count} class(es) of “{level}” in the year, but all "
                         "{need} must do it."),

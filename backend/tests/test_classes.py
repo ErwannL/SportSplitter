@@ -334,6 +334,14 @@ def test_without_proof_no_level_is_accused(monkeypatch):
     assert solver_mod._possible(ws, 0) is None
 
 
+def test_a_result_that_may_be_improved_says_so(monkeypatch):
+    ws = school(2, places=[place("stade", ["0-0", "1-0", "2-0"], outdoor=True, capacity=2)],
+                sports=[sport("s", ["stade"]), sport("r", ["stade"])])
+    assert "maybe_better" not in codes(solve(ws).issues)
+    monkeypatch.setattr(cp_model.CpSolver, "best_objective_bound", 0.0)
+    assert "maybe_better" in codes(solve(ws).issues)
+
+
 def test_running_out_of_time_is_not_called_impossible(monkeypatch):
     monkeypatch.setattr(solver_mod, "_optimum", lambda *_: None)
     found = codes(solve(school(2)).issues)

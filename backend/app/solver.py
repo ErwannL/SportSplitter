@@ -25,6 +25,7 @@ sports, séances le même jour.
 
 from __future__ import annotations
 
+import gc
 import random
 import time
 from collections.abc import Iterable
@@ -460,12 +461,15 @@ class _Model:
             self._teachers()
         # en mode diagnostic, la capacité peut être dépassée (dépassement minimisé)
         self.overflow: dict[tuple, cp_model.IntVar] = {}
+        seen: set[tuple] = set()
         for key, terms in self.load.items():
             size = capacity.whole(places[key[0]], self.cells[key[2]])
             if soft_capacity:
                 self.overflow[key] = m.new_int_var(0, sum(part for _, part, _ in terms), "")
                 m.add(sum(part * n for n, part, _ in terms) <= size + self.overflow[key])
-            else:
+            elif sum(part for _, part, _ in terms) > size and (sig := (size, *((n.index, k) for n, k, _ in terms))) not in seen:
+                # des lignes voisines portent souvent les mêmes séances : une seule contrainte suffit
+                seen.add(sig)
                 m.add(sum(part * n for n, part, _ in terms) <= size)
 
         self.winter_count = sum(self.v.values())
@@ -501,11 +505,12 @@ class _Model:
                 if sp.barrette and self._chosen(qi, p, pid, [sp.id]):
                     groups.setdefault((q.level.name, q.week, q.minutes, ci, p, pid, sp.id), []).append((qi, ci, p, pid))
         for (*_, sid), keys in groups.items():
-            others = together(self.ws, self.sports[sid]) - 1
-            for key in keys:
-                mine = self.sessions[key[0]].level.id
-                near = [self._doing(k, (sid,)) for k in keys if self.sessions[k[0]].level.id != mine]
-                self.m.add(sum(near) >= others * self._doing(key, (sid,)))
+            # une classe n'a jamais deux séances au même moment : chaque terme est une classe
+            there = [self._doing(key, (sid,)) for key in keys]
+            count = self.m.new_int_var(0, len(there), "")
+            self.m.add(count == sum(there))
+            for one in there:
+                self.m.add(count >= together(self.ws, self.sports[sid]) * one)
 
     def _interchangeable(self) -> None:
         """Classes d'un même niveau : on les range par horaire, sinon le solveur essaie toutes les permutations."""
@@ -615,6 +620,11 @@ def _run(m: cp_model.CpModel, limit: float, seed: int = 0, gap: float = 0.0) -> 
     solver.parameters.max_time_in_seconds = max(0.1, limit)
     solver.parameters.random_seed = seed
     solver.parameters.relative_gap_limit = gap
+    # préparation courte et deux fils : sur un petit serveur, le temps va à la recherche et la mémoire reste bornée
+    solver.parameters.num_workers = 2
+    solver.parameters.cp_model_probing_level = 0
+    solver.parameters.symmetry_level = 0
+    solver.parameters.max_presolve_iterations = 1
     return solver if solver.solve(m) in (cp_model.OPTIMAL, cp_model.FEASIBLE) else None
 
 
@@ -625,7 +635,7 @@ def _hint(model: _Model, solver: cp_model.CpSolver) -> None:
         model.m.add_hint(var, solver.value(var))
 
 
-def _optimum(ws: Workspace) -> tuple[_Model, cp_model.CpSolver] | None:
+def _optimum(ws: Workspace) -> tuple[_Model, cp_model.CpSolver, bool] | None:
     """Optimum lexicographique : sports refaits, écarts d'hiver, sports prioritaires placés, puis sens de remplissage."""
     model = _Model(ws)
     big = len(model.prio_used) + 1
@@ -634,9 +644,10 @@ def _optimum(ws: Workspace) -> tuple[_Model, cp_model.CpSolver] | None:
     solver = _run(model.m, ws.settings.time_limit)
     if solver is None:
         return None
+    proven = solver.best_objective_bound >= solver.objective_value - 0.5
     for count in (model.again_count, model.winter_count, model.prio_count):
         model.m.add(count == int(solver.value(count)))
-    return model, solver
+    return model, solver, proven
 
 
 def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution], bool]:
@@ -657,6 +668,7 @@ def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution],
         # on rebat les cartes de quelques niveaux ou groupes de classes à la fois : rapide même avec 20 classes
         free = set(rng.sample([lv.id for lv in ws.levels], min(4, len(ws.levels))))
         _hint(model, solver)
+        gc.collect()  # rend tout de suite la copie précédente (une vingtaine de Mo avec 20 classes)
         trial = m.clone()
         trial.minimize(sum(rng.randint(0, 20) * v for v in [*model.x.values(), *model.y.values()]))
         for owner, var in model.owned():
@@ -755,7 +767,7 @@ def solve(ws: Workspace) -> SolveResult:
     if best is None:
         return failed(diag + explain(ws))
 
-    model, solver = best
+    model, solver, proven = best
     solutions, truncated = _variants(model, solver)
     broken = len(solutions[0].violations)  # le même nombre pour toutes les variantes
     assign_all(ws, solutions, ws.settings.time_limit / 4)
@@ -767,5 +779,7 @@ def solve(ws: Workspace) -> SolveResult:
     issues = issues + diag  # avertissements : sports ignorés car impossibles, etc.
     if broken:
         issues = issues + [issue("relaxed", severity="warning", count=broken)]
+        if not proven:
+            issues.append(issue("maybe_better", severity="warning", target_type="level"))
     return SolveResult(status="relaxed" if broken else "ok", solutions=solutions,
                        totalFound=len(solutions), truncated=truncated, issues=join_issues(units, issues))
