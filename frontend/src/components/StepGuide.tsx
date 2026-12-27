@@ -1,18 +1,10 @@
 import clsx from "clsx";
 import { ArrowRight, Check, Send } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import type { Key } from "../lib/i18n";
 import { isReady, readiness } from "../lib/readiness";
+import { isOptional, STEPS } from "../lib/steps";
 import { useT } from "../prefs";
 import { useStore } from "../store";
-
-const STEPS: { to: string; key: "timetable" | "levels" | "sports" | "places" | "teachers"; label: Key; nav: Key }[] = [
-  { to: "/", key: "timetable", label: "guide.step1", nav: "nav.planning" },
-  { to: "/classes", key: "levels", label: "guide.step2", nav: "nav.classes" },
-  { to: "/sports", key: "sports", label: "guide.step3", nav: "nav.sports" },
-  { to: "/lieux", key: "places", label: "guide.step4", nav: "nav.places" },
-  { to: "/profs", key: "teachers", label: "guide.step5", nav: "nav.teachers" },
-];
 
 /** Bandeau de progression : où j'en suis et quelle est la prochaine étape. */
 export function StepGuide() {
@@ -22,8 +14,8 @@ export function StepGuide() {
   const path = useLocation().pathname;
   const status = readiness(ws);
   const ready = isReady(status);
-  // sans horaires de profs, l'étape Profs est facultative : jamais proposée comme prochaine étape
-  const todo = (x: (typeof STEPS)[number]) => !status[x.key] && (x.key !== "teachers" || ws.preferences.scheduling === "fixed");
+  // une étape facultative n'est jamais proposée comme prochaine étape
+  const todo = (x: (typeof STEPS)[number]) => !status[x.key] && !isOptional(x.key, ws);
   const onPlanning = path === "/";
   if (onPlanning && result?.solutions.length) return null;
 

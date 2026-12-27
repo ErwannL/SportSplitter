@@ -11,7 +11,16 @@ const sources = import.meta.glob(["../**/*.tsx", "!../**/*.test.tsx"], {
   eager: true,
 }) as Record<string, string>;
 
+const css = (import.meta.glob("../index.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>)["../index.css"];
+
 describe("paires de couleurs du thème", () => {
+  it("tout texte de teinte foncée a sa version claire en thème sombre", () => {
+    const dark = css.slice(css.indexOf(".dark {"), css.indexOf("body {"));
+    const used = new Set(Object.values(sources).flatMap((code) => code.match(/(?<=text-)[a-z]+-[6-9]00\b/g) ?? []));
+    expect(used.size).toBeGreaterThan(5);
+    expect([...used].filter((c) => !dark.includes(`color-${c}:`))).toEqual([]);
+  });
+
   it("lit bien les sources", () => {
     expect(Object.keys(sources)).toContain("../pages/Planning.tsx");
   });

@@ -12,6 +12,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    css: { include: [/index\.css/] },
     setupFiles: ["src/test/setup.ts"],
     coverage: {
       provider: "v8",

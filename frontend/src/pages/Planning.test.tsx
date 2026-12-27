@@ -2,6 +2,7 @@ import { api } from "../lib/api";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { STEPS } from "../lib/steps";
 import { useStore } from "../store";
 import { fixedWs, jsonRes, mockFetch, readyWs, renderAt, setWs } from "../test/utils";
 import type { Solution, SolveResult, Workspace } from "../types";
@@ -59,6 +60,22 @@ describe("PlanningPage : import", () => {
 });
 
 describe("PlanningPage : configuration", () => {
+  it("le bloc liste toutes les étapes, profs compris : facultatifs, faits, ou bloquants", () => {
+    const list = () => screen.getByText("Configuration").parentElement!;
+    const profs = () => within(list()).getByText("Profs").closest("a")!;
+    setWs({ ...readyWs(), teachers: [] });
+    const { unmount } = renderAt(<PlanningPage />);
+    expect(within(list()).getAllByRole("link").map((x) => x.getAttribute("href"))).toEqual(STEPS.map((x) => x.to));
+    expect(profs()).toHaveTextContent("facultatif");
+    expect(screen.getByRole("button", { name: /Générer les plannings/ })).toBeEnabled();
+    act(() => useStore.getState().addTeacher("Prof A"));
+    expect(profs()).not.toHaveTextContent("facultatif");
+    unmount();
+    setWs({ ...fixedWs(), teachers: [] });
+    renderAt(<PlanningPage />);
+    expect(profs()).not.toHaveTextContent("facultatif");
+    expect(profs().querySelector(".text-amber-500")).not.toBeNull();
+  });
   it("incomplet : problèmes cliquables, remplacer en erreur, retirer", async () => {
     const ws: Workspace = readyWs();
     ws.levels[1].cycle = [[]];

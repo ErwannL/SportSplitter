@@ -11,6 +11,11 @@
   --color-side-hover: #1e293b;
   --color-side-text: #94a3b8;
   --color-side-muted: #64748b;
+  /* TEXTE seulement : ces teintes servent aussi de fonds, qui eux ne changent pas en sombre */
+  --text-color-indigo-600: #4f46e5;
+  --text-color-rose-600: #e11d48;
+  --text-color-sky-600: #0284c7;
+  --text-color-emerald-600: #059669;
 }
 
 /* Thème sombre : on inverse l'échelle des gris et on atténue les teintes
@@ -34,6 +39,11 @@
   --color-indigo-100: rgb(99 102 241 / 0.24);
   --color-indigo-200: rgb(99 102 241 / 0.35);
   --color-indigo-700: #a5b4fc;
+  --color-indigo-800: #c7d2fe;
+  --text-color-indigo-600: #a5b4fc;
+  --text-color-rose-600: #fb7185;
+  --text-color-sky-600: #38bdf8;
+  --text-color-emerald-600: #34d399;
   --color-amber-50: rgb(245 158 11 / 0.12);
   --color-amber-200: rgb(245 158 11 / 0.3);
   --color-amber-700: #fcd34d;

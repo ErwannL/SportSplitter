@@ -5,7 +5,6 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import type { Key } from "../lib/i18n";
 import { useAuth } from "../auth";
 import { readiness } from "../lib/readiness";
 import { canEditRules, usePrefs, useT } from "../prefs";
@@ -13,19 +12,18 @@ import { useStore } from "../store";
 import { Flag } from "./Flag";
 import { HeaderCredits } from "./HeaderCredits";
 import { inIframe } from "../lib/embedded";
+import { STEPS, type StepKey } from "../lib/steps";
 import { Logo, LogoLoader } from "./Logo";
 import { Onboarding } from "./Onboarding";
 import { StepGuide } from "./StepGuide";
 
-type StepKey = "timetable" | "levels" | "sports" | "places" | "teachers";
-
-const NAV: { to: string; label: Key; icon: ReactNode; step: number; key: StepKey }[] = [
-  { to: "/", label: "nav.planning", icon: <Home size={20} />, step: 1, key: "timetable" },
-  { to: "/classes", label: "nav.classes", icon: <GraduationCap size={20} />, step: 2, key: "levels" },
-  { to: "/sports", label: "nav.sports", icon: <Volleyball size={20} />, step: 3, key: "sports" },
-  { to: "/lieux", label: "nav.places", icon: <MapPin size={20} />, step: 4, key: "places" },
-  { to: "/profs", label: "nav.teachers", icon: <UsersRound size={20} />, step: 5, key: "teachers" },
-];
+const ICONS: Record<StepKey, ReactNode> = {
+  timetable: <Home size={20} />,
+  levels: <GraduationCap size={20} />,
+  sports: <Volleyball size={20} />,
+  places: <MapPin size={20} />,
+  teachers: <UsersRound size={20} />,
+};
 
 const linkClass = (collapsed: boolean) => ({ isActive }: { isActive: boolean }) =>
   clsx(
@@ -94,10 +92,10 @@ export function Layout() {
         </div>
 
         <nav className="mt-4 flex flex-1 flex-col gap-1 px-3">
-          {NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} end title={t(n.label)} className={linkClass(collapsed)}>
+          {STEPS.map((n, i) => (
+            <NavLink key={n.to} to={n.to} end title={t(n.nav)} className={linkClass(collapsed)}>
               <span className="relative">
-                {n.icon}
+                {ICONS[n.key]}
                 {collapsed && status[n.key] && (
                   <span className="absolute -right-1.5 -top-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-emerald-500 text-on ring-2 ring-side">
                     <Check size={9} strokeWidth={4} />
@@ -106,14 +104,14 @@ export function Layout() {
               </span>
               {!collapsed && (
                 <>
-                  <span className="flex-1 text-sm font-medium">{t(n.label)}</span>
+                  <span className="flex-1 text-sm font-medium">{t(n.nav)}</span>
                   <span
                     className={clsx(
                       "flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold",
                       status[n.key] ? "bg-emerald-500/20 text-emerald-400" : "bg-side-hover text-side-muted",
                     )}
                   >
-                    {status[n.key] ? <Check size={13} strokeWidth={3} /> : n.step}
+                    {status[n.key] ? <Check size={13} strokeWidth={3} /> : i + 1}
                   </span>
                 </>
               )}

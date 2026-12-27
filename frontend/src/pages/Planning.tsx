@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import {
-  AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, CircleAlert, Download, FileSpreadsheet, RefreshCw,
+  AlertCircle, CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleAlert, Download, FileSpreadsheet, RefreshCw,
   Send, Shuffle, Snowflake, Upload, X,
 } from "lucide-react";
 import { LogoLoader } from "../components/Logo";
@@ -16,6 +16,7 @@ import { ImportReport } from "../components/ImportReport";
 import { api } from "../lib/api";
 import { useImport } from "../lib/importing";
 import { gridStep, STEPS, type Step } from "../lib/grid";
+import { isOptional, STEPS as PAGES } from "../lib/steps";
 import { lessonsAt } from "../lib/teachers";
 import { MODE_PERIODS, PERIODS, SEGMENT_HINT, SEGMENTS } from "../lib/periods";
 import { isReady, readiness, targetLink } from "../lib/readiness";
@@ -210,22 +211,22 @@ function SetupView() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <h3 className="mb-3 font-semibold">{t("planning.config")}</h3>
             <ul className="space-y-2 text-sm">
-              {(
-                [
-                  ["planning.title", status.timetable, "/"],
-                  ...(fixed ? [["nav.teachers", status.teachers, "/profs"] as const] : []),
-                  ["nav.classes", status.levels, "/classes"],
-                  ["nav.sports", status.sports, "/sports"],
-                  ["nav.places", status.places, "/lieux"],
-                ] as const
-              ).map(([label, ok, to]) => (
-                <li key={label}>
-                  <Link to={to} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50">
-                    {ok ? <CheckCircle2 size={18} className="text-emerald-500" /> : <CircleAlert size={18} className="text-amber-500" />}
-                    <span className={ok ? "text-slate-700" : "font-medium text-slate-900"}>{t(label)}</span>
-                  </Link>
-                </li>
-              ))}
+              {PAGES.map(({ key, nav, to }) => {
+                const ok = status[key];
+                const optional = !ok && isOptional(key, ws);
+                const Icon = ok ? CheckCircle2 : optional ? Circle : CircleAlert;
+                return (
+                  <li key={key}>
+                    <Link to={to} className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-slate-50">
+                      <Icon size={18} className={ok ? "text-emerald-500" : optional ? "text-slate-400" : "text-amber-500"} />
+                      <span className={ok || optional ? "text-slate-700" : "font-medium text-slate-900"}>
+                        {t(key === "timetable" ? "planning.title" : nav)}
+                      </span>
+                      {optional && <span className="ml-auto text-xs text-slate-500">{t("planning.optional")}</span>}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
             {status.problems.length > 0 && (
               <ul className="mt-4 max-h-72 space-y-2 overflow-auto border-t border-slate-100 pt-3">
@@ -390,7 +391,7 @@ function ResultView() {
   return (
     <>
       <PageHeader
-        step={7}
+        step={6}
         title={t("result.title")}
         subtitle={t("result.subtitle", { count: `${result!.totalFound}${result!.truncated ? "+" : ""}` })}
         actions={
