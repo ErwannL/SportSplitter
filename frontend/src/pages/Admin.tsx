@@ -135,7 +135,7 @@ export function AdminPage() {
           <Field label={t("admin.priorityRequired")} hint={t("admin.priorityRequiredHint")}>
             <Switch label={t("admin.priorityRequired")} checked={settings.priorityRequired} disabled={!editable} onChange={(priorityRequired) => set({ priorityRequired })} />
           </Field>
-          <Field label={t("admin.allowRepeat")}>
+          <Field label={t("admin.allowRepeat")} hint={t("admin.allowRepeatHint")}>
             <Switch label={t("admin.allowRepeat")} checked={settings.allowRepeat} disabled={!editable} onChange={(allowRepeat) => set({ allowRepeat })} />
           </Field>
           <Field label={t("admin.sameDay")} hint={t("admin.sameDayHint")}>

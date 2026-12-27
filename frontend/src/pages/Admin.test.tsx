@@ -25,7 +25,7 @@ describe("AdminPage", () => {
     await u.click(screen.getByText("Déc – Janv"));
     expect(settings().winterSegments).toEqual(["Q1", "Q3"]);
     await u.click(screen.getByLabelText("Les sports prioritaires sont obligatoires"));
-    await u.click(screen.getByLabelText(/Refaire un sport/));
+    await u.click(screen.getByLabelText("Refaire un sport si besoin"));
     expect(settings()).toMatchObject({ priorityRequired: false, allowRepeat: false });
     await u.click(screen.getByText("Interdits"));
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(3);

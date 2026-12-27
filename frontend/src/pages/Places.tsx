@@ -93,7 +93,7 @@ export function PlacesPage() {
         <>
           <div className="sticky top-0 z-10 -mx-2 mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 shadow-sm backdrop-blur">
             <PaintBucket size={16} className="text-slate-600" />
-            <div>
+            <div className="whitespace-nowrap">
               <Segmented
                 value={tool}
                 onChange={setTool}
@@ -235,26 +235,6 @@ export function PlacesPage() {
                     ))}
                     {!ws.sports.some((sp) => sp.placeIds.includes(pl.id)) && <span className="italic text-slate-400">{t("places.unused")}</span>}
                   </div>
-                  <SectionLabel>{t("places.teachers")}</SectionLabel>
-                  {ws.teachers
-                    .filter((x) => x.placeIds.includes(pl.id))
-                    .map((x) => (
-                      <Chip
-                        key={x.id}
-                        label={x.name}
-                        to={`/profs?focus=${x.id}`}
-                        onRemove={() => s.updateTeacher(x.id, { placeIds: x.placeIds.filter((id) => id !== pl.id) })}
-                      />
-                    ))}
-                  <p className="px-1 text-xs text-slate-500">{t("places.teachersHint")}</p>
-                  <AddPicker
-                    placeholder={t("places.teacherPlaceholder")}
-                    options={ws.teachers}
-                    exclude={ws.teachers.filter((x) => x.placeIds.includes(pl.id)).map((x) => x.id)}
-                    onPick={(id) => s.updateTeacher(id, { placeIds: [...ws.teachers.find((x) => x.id === id)!.placeIds, pl.id] })}
-                    onCreate={(name) => s.updateTeacher(s.addTeacher(name), { placeIds: [pl.id] })}
-                  />
-                  <DayTeachers value={pl.teachersByDay} hint={t("days.placeHint")} onChange={(teachersByDay) => s.updatePlace(pl.id, { teachersByDay })} />
                   <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
                     <Checkbox label={t("places.outdoor")} hint={t("places.outdoorHint")} checked={pl.outdoor} onChange={(outdoor) => s.updatePlace(pl.id, { outdoor })} />
                   </div>
@@ -324,6 +304,26 @@ export function PlacesPage() {
                       }}
                     />
                   </div>
+                  <SectionLabel>{t("places.teachers")}</SectionLabel>
+                  {ws.teachers
+                    .filter((x) => x.placeIds.includes(pl.id))
+                    .map((x) => (
+                      <Chip
+                        key={x.id}
+                        label={x.name}
+                        to={`/profs?focus=${x.id}`}
+                        onRemove={() => s.updateTeacher(x.id, { placeIds: x.placeIds.filter((id) => id !== pl.id) })}
+                      />
+                    ))}
+                  <p className="px-1 text-xs text-slate-500">{t("places.teachersHint")}</p>
+                  <AddPicker
+                    placeholder={t("places.teacherPlaceholder")}
+                    options={ws.teachers}
+                    exclude={ws.teachers.filter((x) => x.placeIds.includes(pl.id)).map((x) => x.id)}
+                    onPick={(id) => s.updateTeacher(id, { placeIds: [...ws.teachers.find((x) => x.id === id)!.placeIds, pl.id] })}
+                    onCreate={(name) => s.updateTeacher(s.addTeacher(name), { placeIds: [pl.id] })}
+                  />
+                  <DayTeachers value={pl.teachersByDay} hint={t("days.placeHint")} onChange={(teachersByDay) => s.updatePlace(pl.id, { teachersByDay })} />
                 </Column>
               );
             })}
