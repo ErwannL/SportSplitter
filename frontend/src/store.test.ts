@@ -11,7 +11,7 @@ describe("store", () => {
     await st().load("u1");
     expect(st().loaded).toBe(true);
     expect(st().save).toBe("saved");
-    expect(st().ws.settings.maxSolutions).toBe(200);
+    expect(st().ws.settings.maxSolutions).toBe(30);
   });
   it("load hors ligne : localStorage ou vide", async () => {
     await st().load("u1");
@@ -27,7 +27,7 @@ describe("store", () => {
     useStore.setState({ sub: "u1" });
     st().addLevel();
     expect(st().save).toBe("saving");
-    expect(st().ws.levels[0]).toMatchObject({ name: "Niveau 1", groups: 1, cycle: [[120]] });
+    expect(st().ws.levels[0]).toMatchObject({ name: "Niveau 1", cycle: [[120]] });
     await vi.advanceTimersByTimeAsync(600);
     expect(f).toHaveBeenCalledTimes(1);
     expect(st().save).toBe("saved");
@@ -80,7 +80,7 @@ describe("store", () => {
     useStore.setState({ ws: readyWs() });
     st().addLevels(["6E", "4e"]);
     expect(st().ws.levels.map((l) => l.name)).toEqual(["6e", "5e", "4e"]);
-    expect(st().ws.levels[2]).toMatchObject({ groups: 1, mode: "cycles", cycle: [[120, 60]], perSession: false });
+    expect(st().ws.levels[2]).toMatchObject({ mode: "cycles", cycle: [[120, 60]], perSession: false });
     st().updateLevel("l6", { name: "Sixième" });
     st().updateLevel("nope", { name: "?" });
     st().removeLevel("l5");
@@ -107,13 +107,49 @@ describe("store", () => {
   it("helpers", () => {
     expect(newId("a")).not.toBe(newId("a"));
     expect(hydrate({}).settings.winterRule).toBe("soft");
-    expect(hydrate({}).settings).toMatchObject({ sameDayAllowed: false, separatePlacesRule: "hard", maxSeparateViolations: 1 });
+    expect(hydrate({}).settings).toMatchObject({ sameDayAllowed: false, maxSolutions: 30 });
     expect(hydrate({}).levels).toEqual([]);
     const old = { id: "a", name: "6e", mode: "trimestre", sportIds: [] } as unknown as Level;
     expect(hydrate({ levels: [old, readyWs().levels[1]] }).levels).toEqual([
-      { ...old, groups: 1, cycle: [[120]], perSession: false },
+      { ...old, cycle: [[120]], perSession: false },
       readyWs().levels[1],
     ]);
+  });
+  it("l'ancien « classes en même temps » devient des classes nommées", () => {
+    const levels = [
+      { ...readyWs().levels[0], groups: 2 },
+      { ...readyWs().levels[1], groups: 3 },
+    ];
+    const classes = [{ id: "x", name: "5eA", levelId: "l5" }];
+    const ws = hydrate({ levels, classes });
+    expect(ws.classes.map((c) => c.name)).toEqual(["5eA", "6eA", "6eB"]);
+    expect(ws.levels[0]).not.toHaveProperty("groups");
+    expect(hydrate({ levels, classes, preferences: { ...readyWs().preferences, scheduling: "fixed" } }).classes).toEqual(classes);
+  });
+  it("changer de grille garde les disponibilités au bon jour et à la bonne heure", () => {
+    const base = fixedWs(); // lundi, mardi ; 8h, 9h, 10h
+    base.places[0] = { ...base.places[0], availability: { "0-1": ["Q1"], "1-2": ["Q2"] }, capacities: { "0-1": 3 } };
+    useStore.setState({ ws: base });
+    const old = base.timetable!;
+    const row = (start: string, end: string) => ({ label: "", start, end, minutes: 60 });
+    const grid = (days: string[], rows: ReturnType<typeof row>[]) => ({
+      ...old, days, rows, cells: days.flatMap((_, day) => rows.map((__, r) => ({ day, row: r, rowSpan: 1, closed: false, entries: [] }))),
+    });
+    // le mardi passe en premier, une heure s'ajoute le matin, une autre est illisible
+    st().setTimetable(grid(["MARDI", "Lundi", "Jeudi"], [row("7h", "8h"), row("9h", "10h"), row("10h30", "11h"), row("?", "")]));
+    expect(st().ws.places[0]).toMatchObject({ availability: { "0-2": ["Q2"], "1-1": ["Q1"] }, capacities: { "1-1": 3 } });
+    expect(Object.keys(st().ws.places[0].availability)).toHaveLength(2);
+    // une ancienne grille illisible ne dit rien
+    st().setTimetable(grid(["Lundi"], [row("8h", "9h")]));
+    expect(st().ws.places[0].availability).toEqual({});
+    // le samedi au bout : rien ne bouge
+    useStore.setState({ ws: base });
+    st().updatePreferences({ saturday: true });
+    expect(st().ws.places[0].availability).toEqual(base.places[0].availability);
+    // le samedi au milieu : les jours suivants suivent
+    useStore.setState({ ws: { ...base, timetable: { ...old, days: ["Samedi", "Mardi"] } } });
+    st().updatePreferences({ saturday: false });
+    expect(st().ws.places[0].availability).toEqual({ "0-2": ["Q2"] });
   });
 });
 

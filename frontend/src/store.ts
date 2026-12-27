@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api } from "./lib/api";
 import { placeColor } from "./lib/colors";
-import { regrid, type Step } from "./lib/grid";
+import { regrid, replaceGrid, type Step } from "./lib/grid";
 import { norm } from "./lib/readiness";
 import type { DayTeachersMap, ImportReport, ImportResult, Issue, Level, Place, Preferences, SchoolClass, Settings, SolveResult, Sport, Teacher, Timetable, Workspace } from "./types";
 
@@ -28,7 +28,6 @@ const newLevel = (name: string): Level => ({
   name,
   mode: "trimestre",
   sportIds: [],
-  groups: 1,
   cycle: [[120]],
   perSession: false,
   ...structuredClone(LEVEL_DEFAULTS[name] ?? {}),
@@ -60,17 +59,17 @@ function writeLocal(sub: string, ws: Workspace, dirty: boolean) {
   if (sub) localStorage.setItem(localKey(sub), JSON.stringify({ ws, dirty }));
 }
 
+/** Au-delà, les variantes n'apportent plus rien (même limite que le serveur). */
+export const MAX_SOLUTIONS = 30;
+
 export const defaultSettings = (): Settings => ({
   winterSegments: ["Q2", "Q3"],
   winterRule: "soft",
-  maxWinterViolations: 1,
   priorityRequired: true,
   barretteMinGroups: 2,
   allowRepeat: true,
   sameDayAllowed: false,
-  separatePlacesRule: "hard",
-  maxSeparateViolations: 1,
-  maxSolutions: 200,
+  maxSolutions: MAX_SOLUTIONS,
   timeLimit: 20,
 });
 
@@ -110,11 +109,25 @@ export const emptyWorkspace = (): Workspace => ({
   preferences: defaultPreferences(),
 });
 
+/** Anciennes versions : le niveau portait un nombre de classes en même temps. Il devient des classes nommées. */
+type OldLevel = Level & { groups?: number };
+
+function namedClasses(ws: Partial<Workspace>): SchoolClass[] {
+  const out = [...(ws.classes ?? [])];
+  if (ws.preferences?.scheduling === "fixed") return out;
+  for (const { id, name, groups = 1 } of (ws.levels ?? []) as OldLevel[]) {
+    if (groups < 2 || out.some((c) => c.levelId === id)) continue;
+    for (let i = 0; i < groups; i++) out.push({ id: `${id}-${i}`, name: nextClassName(name, out.map((c) => c.name)), levelId: id });
+  }
+  return out;
+}
+
 /** Complète un espace de travail chargé (anciennes versions sans certains champs). */
 export const hydrate = (ws: Partial<Workspace>): Workspace => ({
   ...emptyWorkspace(),
   ...ws,
-  levels: (ws.levels ?? []).map((l) => ({ ...l, groups: l.groups ?? 1, cycle: l.cycle ?? [[120]], perSession: l.perSession ?? false })),
+  levels: ((ws.levels ?? []) as OldLevel[]).map(({ groups: _, ...l }) => ({ ...l, cycle: l.cycle ?? [[120]], perSession: l.perSession ?? false })),
+  classes: namedClasses(ws),
   settings: { ...defaultSettings(), ...ws.settings },
   preferences: { ...defaultPreferences(), ...ws.preferences },
 });
@@ -132,8 +145,8 @@ export function nextClassName(level: string, taken: string[]): string {
   return name(i);
 }
 
-/** Nombre de classes d'un niveau ; sans classes nommées, celles qui ont EPS en même temps. */
-export const classCount = (ws: Workspace, lv: Level) => ws.classes.filter((c) => c.levelId === lv.id).length || lv.groups;
+/** Nombre de classes d'un niveau ; sans classes nommées, il compte pour une. */
+export const classCount = (ws: Workspace, lv: Level) => ws.classes.filter((c) => c.levelId === lv.id).length || 1;
 
 type SaveState = "idle" | "saving" | "saved" | "offline";
 
@@ -247,7 +260,7 @@ export const useStore = create<State>((set, get) => {
     },
 
     setStep: (step) => mutate((ws) => regrid(ws, step)),
-    setTimetable: (t) => mutate((ws) => ({ ...ws, timetable: t })),
+    setTimetable: (t) => mutate((ws) => replaceGrid(ws, t)),
 
     applyImport({ workspace, ...report }) {
       if (report.teachers.length) {
@@ -295,8 +308,7 @@ export const useStore = create<State>((set, get) => {
         const extra = members().length - count;
         const spare = extra > 0 ? members().filter((c) => !busy.has(c.id)).slice(-extra) : [];
         classes = classes.filter((c) => !spare.includes(c));
-        const groups = Math.min(level.groups, Math.max(1, members().length));
-        return { ...ws, classes, levels: ws.levels.map((l) => (l.id === levelId ? { ...l, groups } : l)) };
+        return { ...ws, classes };
       }),
     updateClass: (id, patch) =>
       mutate((ws) => ({ ...ws, classes: ws.classes.map((c) => (c.id === id ? { ...c, ...patch } : c)) })),
@@ -357,6 +369,7 @@ export const useStore = create<State>((set, get) => {
         ...ws,
         sports: ws.sports.filter((s) => s.id !== id),
         levels: ws.levels.map((l) => ({ ...l, sportIds: l.sportIds.filter((s) => s !== id) })),
+        places: ws.places.map((p) => ({ ...p, sportCapacity: Object.fromEntries(Object.entries(p.sportCapacity ?? {}).filter(([s]) => s !== id)) })),
       })),
 
     addPlace(name) {
@@ -393,9 +406,8 @@ export const useStore = create<State>((set, get) => {
 
     updatePreferences: (patch) =>
       mutate((ws) => ({
-        ...ws,
+        ...(ws.timetable && patch.saturday !== undefined ? replaceGrid(ws, withSaturday(ws.timetable, patch.saturday)) : ws),
         preferences: { ...ws.preferences, ...patch },
-        timetable: ws.timetable && patch.saturday !== undefined ? withSaturday(ws.timetable, patch.saturday) : ws.timetable,
       })),
 
     updateSettings: (patch) => mutate((ws) => ({ ...ws, settings: { ...ws.settings, ...patch } })),

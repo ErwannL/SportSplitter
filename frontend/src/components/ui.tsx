@@ -76,6 +76,7 @@ export function Segmented<T extends string>({
       {options.map((o) => (
         <button
           key={o.value}
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
             "flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition",

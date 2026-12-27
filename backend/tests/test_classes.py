@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from collections import Counter
 
+import pytest
 from ortools.sat.python import cp_model
+from pydantic import ValidationError
 
 from app import solver as solver_mod
 from app.excel_io import export_solutions, parse_timetable, template_workbook
@@ -22,11 +24,11 @@ def codes(issues):
     return {i.code for i in issues}
 
 
-def school(count: int, groups=1, days=3, minutes=None, places=None, sports=None, teachers=0, mode="semestre",
+def school(count: int, days=3, minutes=None, places=None, sports=None, teachers=0, mode="semestre",
            **settings) -> Workspace:
     tt = grid(days=days, minutes=minutes or [60, 60])
     tt.days = JOURS[:days]
-    ws = workspace(tt, [level("L", ["s", "r"], mode=mode, groups=groups, name="6e")],
+    ws = workspace(tt, [level("L", ["s", "r"], mode=mode, name="6e")],
                    sports or [sport("s", ["gym"]), sport("r", ["gym", "stade"])],
                    places or [place("gym", slots(tt), capacity=2), place("stade", slots(tt), capacity=2)], **settings)
     ws.classes = [SchoolClass(id=f"c{i}", name=f"6e{chr(65 + i)}", levelId="L") for i in range(count)]
@@ -60,18 +62,6 @@ def test_each_class_gets_its_own_schedule():
         assert all(sorted(x for v in plan.values() for x in v) == ["r", "s"] for plan in sol.plan.values())
 
 
-def test_classes_taught_together_keep_their_teacher():
-    ws = school(3, groups=2, teachers=2, maxSolutions=2)
-    res = solve(ws)
-    assert res.status == "ok"
-    for sol in res.solutions:
-        check(ws, sol)
-        when = {a.class_id: (a.day, a.row) for a in sol.assignments}
-        assert when["c0"] == when["c1"]  # 2 classes en même temps, la 3e à part
-        for c in when:
-            assert len({a.placements[0].teacher_ids[0] for a in sol.assignments if a.class_id == c}) == 1
-
-
 def test_levels_without_classes_still_work_next_to_the_others():
     ws = school(2)
     ws.levels.append(level("M", ["r"], mode="semestre", name="5e"))
@@ -85,8 +75,8 @@ def test_warnings_name_the_level_once_and_violations_name_the_classes():
     places = [place("stade", ["0-0", "0-1", "1-0", "1-1"], outdoor=True)]
     ws = school(3, days=2, places=places, sports=[sport("s", ["stade"]), sport("r", ["stade"], barrette=True)])
     res = solve(ws)
-    assert res.status == "relaxed" and [i.code for i in res.issues].count("barrette_single") == 1
-    assert next(i for i in res.issues if i.code == "barrette_single").target == "r"
+    assert res.status == "relaxed" and [i.code for i in res.issues].count("barrette_capacity") == 1
+    assert next(i for i in res.issues if i.code == "barrette_capacity").target == "r"
     v = res.solutions[0].violations[0]
     assert v.level_id == "L" and v.params["level"] in {"6eA", "6eB", "6eC"} and v.params["level"] in v.message
 
@@ -96,8 +86,18 @@ def test_too_small_a_place_is_explained():
     ws = school(4, places=[pool, place("gym", [f"{d}-{r}" for d in range(3) for r in range(2)], capacity=4)],
                 sports=[sport("s", ["piscine"]), sport("r", ["gym"])])
     res = solve(ws)
-    (bad,) = [i for i in res.issues if i.severity == "error"]
+    # 2 classes sur 4 iront à la piscine ; les autres refont leur autre sport, et le planning le dit
+    (shared,) = [i for i in res.issues if i.code == "sport_shared"]
+    assert res.status == "relaxed" and (shared.params["count"], shared.params["need"], shared.target) == (2, 4, "s")
+    for sol in res.solutions:
+        check(ws, sol)
+        assert sum(["s"] in plan.values() for plan in sol.plan.values()) == 2
+        assert [v.rule for v in sol.violations] == ["sport_again"] * 2
+    # répétition interdite : impossible
+    ws.settings.allow_repeat = False
+    (bad,) = [i for i in solve(ws).issues if i.severity == "error"]
     assert (bad.code, bad.params["count"], bad.params["need"], bad.target) == ("sport_too_small", 2, 4, "s")
+    ws.settings.allow_repeat = True
     # un 3e sport : la piscine n'est plus obligatoire pour tout le monde
     ws.sports.append(sport("x", ["gym"]))
     ws.levels[0].sport_ids.append("x")
@@ -111,7 +111,104 @@ def test_too_small_a_place_is_explained():
     assert solve(ws).status == "ok"
     ws.teachers = [Teacher(id=f"t{i}", name=f"P{i}") for i in range(4)]
     ws.sports[0].teachers_by_day = {"Lundi": ["t0"]}
-    assert "sport_too_small" in codes(solve(ws).issues)
+    assert "sport_shared" in codes(solve(ws).issues)
+
+
+def test_optional_priority_is_only_preferred_when_the_place_is_small():
+    pool = place("piscine", {"0-0": ["Q1", "Q2"], "0-1": ["Q1", "Q2"]})
+    ws = school(3, places=[pool, place("gym", [f"{d}-{r}" for d in range(3) for r in range(2)], capacity=4)],
+                sports=[sport("s", ["piscine"], priority=True), sport("r", ["gym"])], priorityRequired=False)
+    res = solve(ws)
+    assert res.status == "relaxed" and sum(["s"] in p.values() for p in res.solutions[0].plan.values()) == 2
+    # l'autre sport est obligatoire : tout le monde en fait, même ceux qui le refont
+    ws.sports[0].priority, ws.sports[1].priority, ws.settings.priority_required = False, True, True
+    res = solve(ws)
+    assert res.status == "relaxed" and all(["r"] in p.values() for p in res.solutions[0].plan.values())
+
+
+# ------------------------------------------------------------- classes à la fois : lieu, sport, heure
+
+def at_once(ws, sol, sid=None):
+    """Nombre maximal de classes en même temps, par (lieu, heure)."""
+    load = Counter((a.placements[0].place_id, a.day, a.row, a.period) for a in sol.assignments
+                   if sid in (None, a.sport_id))
+    out = Counter()
+    for (pid, _, row, _), n in load.items():
+        out[pid, row] = max(out[pid, row], n)
+    return out
+
+
+def tight(count, **more):
+    """Un seul jour, deux heures, un seul lieu : tout le monde doit s'y serrer."""
+    ws = school(count, days=1, places=[place("gym", ["0-0", "0-1"], **more)], sports=[sport("s", ["gym"]), sport("r", ["gym"])])
+    ws.preferences.fill_vertical = "none"
+    return ws
+
+
+def test_a_place_takes_a_different_number_of_classes_by_hour():
+    ws = tight(3, capacity=2, capacities={"0-1": 1})
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        assert at_once(ws, sol) == {("gym", 0): 2, ("gym", 1): 1}
+    ws = tight(4, capacity=2, capacities={"0-1": 1})
+    (full,) = [i for i in solve(ws).issues if i.severity == "error"]
+    assert full.code == "place_overloaded" and full.params["capacity"] in (1, 2)
+
+
+def test_a_place_takes_a_different_number_of_classes_by_sport():
+    # 2 heures x 2 semestres : quand « s » prend tout le gymnase, 3 classes n'y tiennent plus
+    ws = tight(3, capacity=2, sportCapacity={"s": 1})
+    ws.levels[0].sport_ids = ["s"]
+    (full,) = [i for i in solve(ws).issues if i.severity == "error"]
+    assert (full.code, full.params["capacity"]) == ("place_overloaded", 1)
+    ws = tight(2, capacity=2, sportCapacity={"s": 1, "r": 9})
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        assert max(at_once(ws, sol, "s").values()) == 1
+        # une classe en badminton : personne d'autre dans le gymnase
+        busy = {(a.row, a.period) for a in sol.assignments if a.sport_id == "s"}
+        assert not busy & {(a.row, a.period) for a in sol.assignments if a.sport_id == "r"}
+
+
+def test_paired_classes_are_always_together():
+    ws = school(4, days=2, sports=[sport("s", ["gym"], barrette=True), sport("r", ["gym", "stade"])], teachers=4)
+    res = solve(ws)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        check(ws, sol)
+        groups = Counter((a.day, a.row, a.period) for a in sol.assignments if a.sport_id == "s")
+        assert groups and min(groups.values()) >= 2
+    # 3 classes, 2 par lieu : la 3e ne peut pas rester seule, elle refait un autre sport
+    ws.classes = ws.classes[:3]
+    odd = solve(ws)
+    assert odd.status == "relaxed" and "sport_shared" in codes(odd.issues)
+    assert [v.rule for v in odd.solutions[0].violations] == ["sport_again"]
+    # une seule classe : la barrette est ignorée et c'est dit
+    ws.classes = ws.classes[:1]
+    assert "barrette_single" in codes(solve(ws).issues)
+
+
+def test_the_old_setting_becomes_named_classes():
+    raw = {"levels": [{"id": "a", "name": "6e", "groups": 2}, {"id": "b", "name": "Terminale", "groups": 2},
+                      {"id": "c", "name": "5e", "groups": 3}, {"id": "d", "name": "4e"}],
+           "classes": [{"id": "x", "name": "5eA", "levelId": "c"}], "settings": {"maxSolutions": 200}}
+    ws = Workspace(**raw)
+    assert [c.name for c in ws.classes] == ["5eA", "6eA", "6eB", "Terminale A", "Terminale B"]
+    assert ws.settings.max_solutions == 30 and len(raw["classes"]) == 1
+    assert len(Workspace(**{**raw, "preferences": {"scheduling": "fixed"}}).classes) == 1
+    with pytest.raises(ValidationError):
+        Workspace.model_validate("pas un espace de travail")
+
+
+def test_classes_left_out_or_named_twice_are_reported():
+    ws = school(3)
+    ws.classes[1].name = "6eA"
+    assert next(i for i in validate(ws) if i.code == "duplicate_class").params["classes"] == "6eA"
+    ws.preferences.scheduling = "fixed"
+    ws.teachers = [Teacher(id="t", name="T", lessons=[Lesson(day="Lundi", start=480, end=540, classIds=["c0"])])]
+    assert next(i for i in validate(ws) if i.code == "class_no_lesson").params["classes"] == "6eA, 6eC"
 
 
 # ------------------------------------------------------------- professeur par jour
@@ -231,7 +328,7 @@ def test_no_better_filling_keeps_the_first_plan_and_no_variant_stops(monkeypatch
 def test_without_proof_no_level_is_accused(monkeypatch):
     ws = school(3, days=1, minutes=[60], places=[place("gym", ["0-0"]), place("stade", ["0-0"])],
                 sports=[sport("s", ["gym"]), sport("r", ["stade"])], teachers=1)
-    monkeypatch.setattr(solver_mod, "_crowded", lambda *_: [])
+    monkeypatch.setattr(solver_mod, "_crowded", lambda *_: {})
     assert "not_enough_teachers" not in codes(solve(ws).issues)
     monkeypatch.setattr(cp_model.CpSolver, "solve", lambda *_: cp_model.UNKNOWN)
     assert solver_mod._possible(ws, 0) is None

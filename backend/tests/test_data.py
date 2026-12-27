@@ -78,7 +78,7 @@ def _legacy_db(path) -> str:
     """Base d'avant les comptes : table workspace sans owner_sub, une ligne id=1."""
     url = f"sqlite:///{path}"
     engine = create_engine(url)
-    old = workspace(grid(), [level("ancien", ["s"])], [], [], maxSolutions=42)
+    old = workspace(grid(), [level("ancien", ["s"])], [], [], maxSolutions=12)
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE workspace (id INTEGER PRIMARY KEY, data JSON, updated_at DATETIME)"))
         conn.execute(text("INSERT INTO workspace (id, data, updated_at) VALUES (1, :d, '2026-09-24 10:00:00')"),
@@ -102,7 +102,7 @@ def test_migration_without_legacy_owner_keeps_row(tmp_path, caplog):
     create_app(make_config(), store)
     assert _row(url) == [(1, None)]  # conservée, jamais supprimée
     assert "n'a pas de propriétaire" in caplog.text and "owner_sub ajoutée" in caplog.text
-    assert store.settings().max_solutions == 42  # les règles reprennent celles de l'ancien espace
+    assert store.settings().max_solutions == 12  # les règles reprennent celles de l'ancien espace
     # un nouvel utilisateur obtient un espace vide, pas l'ancien
     store.save("new", Workspace())
     assert store.load("new").levels == [] and _row(url) == [(1, None), (2, "new")]
@@ -126,7 +126,7 @@ def test_legacy_owner_set_later_is_claimed_on_next_start(tmp_path):
     create_app(make_config(legacy_owner_sub="4821"), store)  # variable posée après coup
     assert _row(url) == [(1, "4821")]
     assert store.load("4821").levels[0].name == "ancien"
-    assert store.settings().max_solutions == 42  # règles reprises de l'ancien espace, même après attribution
+    assert store.settings().max_solutions == 12  # règles reprises de l'ancien espace, même après attribution
     assert store.claim_legacy("4821") == "none"  # démarrages suivants : plus rien à faire
 
 
@@ -141,9 +141,9 @@ def test_legacy_owner_who_already_has_a_workspace(tmp_path, caplog):
 
 def test_fresh_database(tmp_path):
     store = Store(f"sqlite:///{tmp_path}/new.db")
-    assert store.claim_legacy(None) == "none" and store.settings().max_solutions == 200
+    assert store.claim_legacy(None) == "none" and store.settings().max_solutions == 30
     store.init_settings()
-    assert store.settings().max_solutions == 200
+    assert store.settings().max_solutions == 30
     assert store.load("x").levels == []
 
 

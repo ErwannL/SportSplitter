@@ -286,7 +286,6 @@ interface SlotItem {
   sport: string;
   place: string;
   color: string;
-  groups: number;
   outdoor: boolean;
   first: boolean;
   time: string;
@@ -321,7 +320,6 @@ export function slotItems(ws: Workspace, sol: Solution, seg: Segment, week: numb
         sport: sports.get(a.sportId)?.name ?? "?",
         place: pl?.name ?? "?",
         color: pl?.color ?? "#94a3b8",
-        groups: p.groups,
         outdoor: !!pl?.outdoor,
         first: true,
         time: `${rows[a.row]?.start ?? ""} – ${rows[a.row + a.span - 1]?.end ?? ""}`,
@@ -538,7 +536,6 @@ function ResultView() {
                 >
                   <div className="font-semibold">
                     {it.level}
-                    {it.groups > 1 && <span className="opacity-75"> ×{it.groups}</span>}
                   </div>
                   {it.first && (
                     <>
@@ -579,7 +576,7 @@ function ResultView() {
                     <td className="px-4 py-2">{ws.timetable!.days[it.day]}</td>
                     <td className="whitespace-nowrap px-4 py-2 tabular-nums">{it.time}</td>
                     <td className="px-4 py-2 font-medium">{it.teacher || t("result.nobody")}</td>
-                    <td className="px-4 py-2 font-medium">{it.level}{it.groups > 1 && ` ×${it.groups}`}</td>
+                    <td className="px-4 py-2 font-medium">{it.level}</td>
                     <td className="px-4 py-2">{it.sport}</td>
                     <td className="px-4 py-2">
                       <span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: it.color }} />

@@ -19,11 +19,11 @@ describe("ClassesPage", () => {
     expect(ws().levels[5].name).toBe("Niveau 6");
     expect(screen.queryByText("inutilisé")).toBeNull();
   });
-  it("sports, mode, rythme, classes simultanées", async () => {
+  it("sports, mode, rythme, nombre de classes", async () => {
     const w = readyWs();
     w.levels = [
-      { id: "l6", name: "6e", mode: "trimestre", sportIds: ["s1", "ghost"], groups: 1, cycle: [[120]], perSession: false },
-      { id: "lx", name: "Autre", mode: "semestre", sportIds: [], groups: 20, cycle: [[60], []], perSession: false },
+      { id: "l6", name: "6e", mode: "trimestre", sportIds: ["s1", "ghost"], cycle: [[120]], perSession: false },
+      { id: "lx", name: "Autre", mode: "semestre", sportIds: [], cycle: [[60], []], perSession: false },
     ];
     w.sports.push({ id: "s2", name: "Hand", priority: false, barrette: false, placeIds: [] });
     setWs(w);
@@ -36,11 +36,9 @@ describe("ClassesPage", () => {
     const six = within(document.getElementById("col-l6")!);
     const other = within(document.getElementById("col-lx")!);
     await u.click(six.getAllByLabelText("Plus").at(-1)!);
-    expect(ws().levels[0].groups).toBe(2);
+    expect(ws().classes.map((c) => c.name)).toEqual(["6eA", "6eB"]);
     expect(six.getAllByLabelText("Moins").at(-1)!).toBeEnabled();
-    expect(other.getAllByLabelText("Plus").at(-1)!).toBeDisabled();
-    await u.click(other.getAllByLabelText("Moins").at(-1)!);
-    expect(ws().levels[1].groups).toBe(19);
+    expect(other.getAllByLabelText("Moins").at(-1)!).toBeDisabled();
     await u.click(six.getByText("2 sem."));
     expect(ws().levels[0].cycle).toEqual([[120], [120]]);
     await u.click(six.getByText("Semestre"));

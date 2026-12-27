@@ -124,8 +124,8 @@ def test_colors():
 
 def _solved(**settings):
     tt = grid(days=2, minutes=[60, 60], closed={(1, 1)}, spans={(0, 0): 2})
-    ws = workspace(tt, [level("L", ["s"], cycle=[[120], [60]], groups=2, name="6e")], [sport("s", ["gym"])],
-                   [place("gym", slots(tt), capacity=2)], separatePlacesRule="off", **settings)
+    ws = workspace(tt, [level("L", ["s"], cycle=[[120], [60]], name="6e")], [sport("s", ["gym"])],
+                   [place("gym", slots(tt), capacity=2)], **settings)
     ws.places[0].color = "#fff"
     res = solve(ws)
     assert res.status == "ok"
@@ -137,7 +137,7 @@ def test_cell_contents_filters_segment_and_week():
     sol = sols[0]
     week_a = cell_contents(ws, sol, "Q1", 0)
     assert list(week_a) == [(0, 0), (0, 1)]
-    assert week_a[(0, 0)][0] == ("6e ×2 · S · Gym", "#fff")
+    assert week_a[(0, 0)][0] == ("6e · S · Gym", "#fff")
     week_b = cell_contents(ws, sol, "Q1", 1)
     assert len(week_b) == 1
 
@@ -152,7 +152,7 @@ def test_export_single_fr_multi_week():
     assert summ.cell(3, 1).value is None
     q1 = wb["Sept - Nov"]
     assert q1.cell(1, 1).value == "Sept - Nov · Semaine A"
-    assert q1.cell(3, 2).value == "6e ×2 · S · Gym"
+    assert q1.cell(3, 2).value == "6e · S · Gym"
     assert "B3:B4" in {str(r) for r in q1.merged_cells.ranges}
     assert q1.cell(4, 3).fill.fgColor.rgb.endswith("E2E8F0")  # fermé
     assert q1.cell(7, 1).value == "Sept - Nov · Semaine B"
@@ -161,7 +161,7 @@ def test_export_single_fr_multi_week():
 def test_export_multi_en_with_violations():
     tt = grid(days=1, minutes=[60])
     ws = workspace(tt, [level("L", ["foot"], mode="semestre")], [sport("foot", ["field"])],
-                   [place("field", slots(tt), outdoor=True)], maxWinterViolations=5)
+                   [place("field", slots(tt), outdoor=True)])
     res = solve(ws)
     assert res.status == "relaxed" and len(res.solutions) == 1
     extra = Solution(index=1, plan={"L": {"S1": ["foot"]}}, assignments=[],

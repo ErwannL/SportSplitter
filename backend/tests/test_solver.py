@@ -12,10 +12,10 @@ def codes(issues):
     return {i.code for i in issues}
 
 
-def single(tt=None, cycle=None, groups=1, mode="semestre", **settings):
+def single(tt=None, cycle=None, mode="semestre", **settings):
     tt = tt or grid()
-    ws = workspace(tt, [level("L", ["s"], mode=mode, cycle=cycle, groups=groups)], [sport("s", ["gym"])],
-                   [place("gym", slots(tt), capacity=groups)], **settings)
+    ws = workspace(tt, [level("L", ["s"], mode=mode, cycle=cycle)], [sport("s", ["gym"])],
+                   [place("gym", slots(tt))], **settings)
     return ws
 
 
@@ -127,18 +127,7 @@ def test_capacity_per_place():
     assert all(a.placements[0].place_id == "gym" for a in res.solutions[0].assignments)
 
 
-# --------------------------------------------------------------- groups & places
-
-def test_barrette_keeps_groups_together():
-    tt = grid(days=2, minutes=[60])
-    ws = workspace(tt, [level("L", ["b"], mode="semestre", groups=2)], [sport("b", ["p1", "p2"], barrette=True)],
-                   [place("p1", slots(tt), capacity=2), place("p2", ["0-0"], capacity=2)])
-    res = solve(ws)
-    assert res.status == "ok"
-    for sol in res.solutions:
-        for a in sol.assignments:
-            assert len(a.placements) == 1 and a.placements[0].groups == 2
-
+# --------------------------------------------------------------- barrette
 
 def test_barrette_single_warning():
     tt = grid(days=1, minutes=[60])
@@ -148,51 +137,6 @@ def test_barrette_single_warning():
     assert [(i.code, i.severity) for i in diag] == [("barrette_single", "warning")]
     res = solve(ws)
     assert res.status == "ok" and all(s.plan["L"] == {"S1": ["s"], "S2": ["s"]} for s in res.solutions)
-
-
-def _split(rule, n_places=2, **settings):
-    tt = grid(days=1, minutes=[60])
-    pids = [f"p{i}" for i in range(n_places)]
-    return workspace(tt, [level("L", ["s"], mode="semestre", groups=2)], [sport("s", pids)],
-                     [place(p, slots(tt), capacity=2) for p in pids], separatePlacesRule=rule, **settings)
-
-
-def test_separate_places_hard():
-    res = solve(_split("hard"))
-    assert res.status == "ok"
-    for a in res.solutions[0].assignments:
-        assert sorted((p.place_id, p.groups) for p in a.placements) == [("p0", 1), ("p1", 1)]
-    diag = diagnose(_split("hard", n_places=1))
-    assert ("separate_impossible", "warning") in [(i.code, i.severity) for i in diag]
-    assert "level_blocked" in codes(diag)
-    assert solve(_split("hard", n_places=1)).status == "infeasible"
-
-
-def test_separate_places_soft_and_limit():
-    res = solve(_split("soft"))
-    assert res.status == "ok" and not res.solutions[0].violations
-    res = solve(_split("soft", n_places=1, maxSeparateViolations=2))
-    assert res.status == "relaxed"
-    assert "relaxed" in codes(res.issues)
-    viol = res.solutions[0].violations
-    assert {v.rule for v in viol} == {"same_place"} and len(viol) == 2
-    res = solve(_split("soft", n_places=1, maxSeparateViolations=1))
-    assert res.status == "infeasible" and codes(res.issues) == {"separate_limit"}
-    assert res.issues[0].params == {"count": 2, "max": 1}
-
-
-def test_separate_places_soft_ignores_barrette():
-    ws = _split("soft", n_places=1)
-    ws.sports[0].barrette = True
-    res = solve(ws)
-    assert res.status == "ok" and not res.solutions[0].violations
-    assert res.solutions[0].assignments[0].placements[0].groups == 2
-
-
-def test_separate_places_off():
-    res = solve(_split("off", n_places=1))
-    assert res.status == "ok" and not res.solutions[0].violations
-    assert res.solutions[0].assignments[0].placements[0].groups == 2
 
 
 # --------------------------------------------------------------- winter
@@ -211,11 +155,9 @@ def test_winter_soft_relaxed():
     assert sol.violations[0].params["place"] == "Field"
 
 
-def test_winter_soft_limit_and_hard_and_off():
-    res = solve(_winter("soft", maxWinterViolations=0))
-    assert res.status == "infeasible" and codes(res.issues) == {"winter_limit"}
+def test_winter_hard_and_off():
     res = solve(_winter("hard"))
-    assert res.status == "infeasible" and codes(res.issues) == {"level_alone_impossible"}
+    assert res.status == "infeasible" and codes(res.issues) == {"level_blocked", "sport_period_unavailable"}
     res = solve(_winter("off"))
     assert res.status == "ok" and not res.solutions[0].violations
 
@@ -348,21 +290,23 @@ def test_explain_names_the_overloaded_place():
 
 def test_impossible_sports_are_ignored_so_others_can_repeat():
     """Cas réel (dump du 24/09) : un sport impossible ne doit pas empêcher la répétition des autres."""
-    from .factories import grid, level, place, slots, sport, workspace
+    from .factories import classes, grid, level, place, slots, sport, workspace
 
     tt = grid(days=2, minutes=[60, 60])
     ok = slots(tt)
     ws = workspace(
         tt,
-        [level("6e", ["foot", "tennis", "bad", "hand"], groups=2)],
+        [level("6e", ["foot", "tennis", "bad", "hand"])],
         [sport("foot", ["gym", "pis"]), sport("tennis", ["terrain"]), sport("bad", ["gym"], barrette=True),
          sport("hand", ["gym"])],
         # terrain : jamais une case libre toute une période ; gym de capacité 1 (barrette de 2 impossible)
-        [place("gym", ok), place("pis", ok), place("terrain", {ok[0]: ["Q1"], ok[1]: ["Q2"]})],
+        [place("gym", ok), place("pis", ok), place("terrain", {ok[0]: ["Q2"], ok[1]: ["Q3"]})],
     )
+    classes(ws, "6e", 2)
     res = solve(ws)
     assert res.status == "ok"
-    assert {x for v in res.solutions[0].plan["6e"].values() for x in v} == {"foot"}  # les autres sont ignorés
+    for cls in ("6e0", "6e1"):
+        assert {x for v in res.solutions[0].plan[cls].values() for x in v} == {"foot", "hand"}  # les autres sont ignorés
     warned = {i.params.get("sport") for i in res.issues if i.severity == "warning"}
-    assert {"Tennis", "Hand", "Bad"} <= warned
+    assert {"Tennis", "Bad"} <= warned
     assert any(i.code == "barrette_capacity" for i in res.issues)

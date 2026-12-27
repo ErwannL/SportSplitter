@@ -6,8 +6,8 @@ describe("i18n", () => {
     expect(Object.keys(DICTS.en).sort()).toEqual(Object.keys(DICTS.fr).sort());
   });
   it("translate garde les paramètres manquants", () => {
-    expect(translate("en", "ready.missingLevel")).toContain("{level}");
-    expect(translate("en", "ready.missingLevel", { level: "6e" })).toContain("6e");
+    expect(translate("en", "ready.noSession")).toContain("{level}");
+    expect(translate("en", "ready.noSession", { level: "6e" })).toContain("6e");
   });
   it("translateCode", () => {
     expect(translateCode("en", "unknown", {}, "fb")).toBe("fb");
@@ -27,7 +27,7 @@ describe("i18n", () => {
 describe("translateFix", () => {
   it("propose une solution ou rien", () => {
     expect(translateFix("fr", "sport_no_place", { sport: "Bad" })).toContain("Bad");
-    expect(translateFix("en", "no_solution", undefined)).toContain("capacity");
+    expect(translateFix("en", "too_long", undefined)).toContain("Places");
     expect(translateFix("fr", "inconnu", {})).toBeNull();
   });
   it("chaque clé française a son équivalent anglais", () => {

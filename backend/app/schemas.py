@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Literal
+import re
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, model_validator
+
+MAX_SOLUTIONS = 30  # au-delà, les variantes n'apportent plus rien à l'utilisateur
 
 # L'année est découpée en 4 segments atomiques pour pouvoir combiner
 # trimestres et semestres : le 2e trimestre est coupé en deux par la fin du
@@ -90,8 +93,6 @@ class Level(Camel):
     name: str
     mode: Mode = "trimestre"
     sport_ids: list[str] = Field(default_factory=list, alias="sportIds")
-    # classes du niveau qui ont EPS en même temps à chaque séance
-    groups: int = Field(1, ge=1, le=20)
     # rythme : une liste par semaine du cycle (1 à 4 semaines), chaque semaine = durées des séances en minutes
     cycle: list[list[int]] = Field(default_factory=lambda: [[120]], min_length=1, max_length=4)
     # une activité différente à chaque séance de la semaine (sinon la même à toutes les séances)
@@ -141,7 +142,12 @@ class Place(Camel):
     name: str
     color: str = "#6366f1"
     outdoor: bool = False
-    capacity: int = 1
+    # classes (pas d'élèves) accueillies en même temps, tous sports confondus
+    capacity: int = Field(1, ge=1)
+    # slotId -> autre nombre de classes à cette heure-là
+    capacities: dict[str, Annotated[int, Field(ge=1)]] = Field(default_factory=dict)
+    # sport -> nombre de classes quand elles font ce sport ici (absent = comme le lieu)
+    sport_capacity: dict[str, Annotated[int, Field(ge=1)]] = Field(default_factory=dict, alias="sportCapacity")
     # slotId -> segments où le lieu est disponible
     availability: dict[str, list[Segment]] = Field(default_factory=dict)
     # jour -> professeurs qui sont dans ce lieu ce jour-là (jour absent ou vide = tous)
@@ -152,18 +158,16 @@ class Settings(Camel):
     """Règles métier de l'algorithme, modifiables par un administrateur."""
 
     winter_segments: list[Segment] = Field(default_factory=lambda: ["Q2", "Q3"], alias="winterSegments")
-    # soft : évité, au plus ``max_winter_violations`` écarts ; hard : interdit ; off : ignoré
+    # soft : évité autant que possible, chaque écart est signalé ; hard : interdit ; off : ignoré
     winter_rule: Literal["soft", "hard", "off"] = Field("soft", alias="winterRule")
-    max_winter_violations: int = Field(1, ge=0, alias="maxWinterViolations")
     priority_required: bool = Field(True, alias="priorityRequired")
     barrette_min_groups: int = Field(2, ge=2, alias="barretteMinGroups")
     # plusieurs séances d'un niveau dans la même semaine peuvent-elles tomber le même jour ?
     same_day_allowed: bool = Field(False, alias="sameDayAllowed")
-    # classes simultanées d'un niveau (hors barrette) : lieux différents obligatoires / souhaités / libres
-    separate_places_rule: Literal["soft", "hard", "off"] = Field("hard", alias="separatePlacesRule")
-    max_separate_violations: int = Field(1, ge=0, alias="maxSeparateViolations")
     allow_repeat: bool = Field(True, alias="allowRepeat")
-    max_solutions: int = Field(200, ge=1, le=5000, alias="maxSolutions")
+    # les anciens réglages allaient jusqu'à 5000 : ramenés au maximum réel
+    max_solutions: Annotated[int, Field(ge=1), AfterValidator(lambda n: min(n, MAX_SOLUTIONS))] = Field(
+        MAX_SOLUTIONS, alias="maxSolutions")
     time_limit: float = Field(20.0, gt=0, le=600, alias="timeLimit")
 
 
@@ -190,13 +194,32 @@ class Workspace(Camel):
     settings: Settings = Field(default_factory=Settings)
     preferences: Preferences = Field(default_factory=Preferences)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _older(cls, data: Any) -> Any:
+        """Ancien réglage « classes en même temps » d'un niveau sans classes nommées : on crée ces classes."""
+        if not isinstance(data, dict):
+            return data
+        pref = data.get("preferences")
+        if isinstance(pref, dict) and pref.get("scheduling") == "fixed":
+            return data  # les classes viennent des emplois du temps
+        classes = list(data.get("classes") or [])
+        named = {c.get("levelId") for c in classes if isinstance(c, dict)}
+        for lv in data.get("levels") or []:
+            count = lv.get("groups") if isinstance(lv, dict) and lv.get("id") not in named else None
+            if isinstance(count, int) and count > 1:
+                name = str(lv.get("name"))
+                prefix = name if re.search(r"\d(e|nde|re)?$", name) else f"{name} "
+                classes += [{"id": f"{lv['id']}-{i}", "name": f"{prefix}{chr(65 + i)}", "levelId": lv["id"]}
+                            for i in range(min(count, 20))]
+        return {**data, "classes": classes}
+
 
 # ---------- Résultats ----------
 
 
 class Placement(Camel):
     place_id: str = Field(alias="placeId")
-    groups: int
     teacher_ids: list[str] = Field(default_factory=list, alias="teacherIds")
 
 

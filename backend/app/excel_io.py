@@ -220,10 +220,9 @@ def rows_of(ws: Workspace, sol: Solution, segment: str, week: int = 0) -> list[d
         if segment not in PERIODS[a.period] or week % cycle_length(ws, a, sol.weeks) != a.week:
             continue
         for pl in a.placements:
-            grp = f" ×{pl.groups}" if pl.groups > 1 else ""
             place = places[pl.place_id]
             out.append({"day": a.day, "row": a.row, "span": a.span, "sport": sports[a.sport_id],
-                        "class": (classes[a.class_id] if a.class_id else levels[a.level_id]) + grp,
+                        "class": classes[a.class_id] if a.class_id else levels[a.level_id],
                         "place": place.name, "color": place.color, "teacher_ids": pl.teacher_ids,
                         "teacher": ", ".join(teachers[t] for t in pl.teacher_ids)})
     return sorted(out, key=lambda x: (x["day"], x["row"], x["teacher"], x["class"]))

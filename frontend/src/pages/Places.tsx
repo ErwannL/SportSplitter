@@ -1,10 +1,12 @@
 import clsx from "clsx";
-import { AlertTriangle, CalendarX2, Eraser, MapPin, Minus, PaintBucket, Plus, Snowflake, Wand2 } from "lucide-react";
+import { AlertTriangle, CalendarX2, Eraser, MapPin, PaintBucket, Snowflake, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DayTeachers } from "../components/DayTeachers";
+import { Stepper } from "../components/RhythmEditor";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel, Segmented } from "../components/ui";
+import { capacityAt, MANY_CLASSES, mostClasses, sportLimit, withCapacityAt, withSportLimit } from "../lib/capacity";
 import { colorDistance, isTooClose, placeColor, SWATCHES, textOn, TOO_CLOSE } from "../lib/colors";
 import { periodKey, segmentKey, type Key } from "../lib/i18n";
 import { applyBrush, brushCovered, BRUSH_GROUPS, PERIODS, removeBrush, SEGMENTS, segmentsName, type Brush } from "../lib/periods";
@@ -14,8 +16,8 @@ import { useT } from "../prefs";
 import { useStore } from "../store";
 import type { Place, Segment } from "../types";
 
-/** Au-delà, on a sans doute saisi un nombre d'élèves (même seuil que le serveur). */
-const MANY_CLASSES = 10;
+/** Nombres de classes proposés pour peindre les cases. */
+const COUNTS = [1, 2, 3, 4, 5, 6];
 
 const brushLabel = (b: Brush): Key | null => (b === "all" ? "brush.all" : b === "erase" ? "brush.erase" : null);
 
@@ -25,6 +27,9 @@ export function PlacesPage() {
   const { ws } = s;
   const nav = useNavigate();
   const [brush, setBrush] = useState<Brush>("all");
+  /** ce qu'on peint dans les cases : quand le lieu est libre, ou combien de classes il prend */
+  const [tool, setTool] = useState<"when" | "count">("when");
+  const [count, setCount] = useState(1);
   const paint = useRef<{ placeId: string; add: boolean } | null>(null);
 
   useEffect(() => {
@@ -36,6 +41,12 @@ export function PlacesPage() {
   const apply = (placeId: string, id: string, add: boolean) => {
     const cur = useStore.getState().ws.places.find((p) => p.id === placeId)!;
     const now = cur.availability[id] ?? [];
+    if (tool === "count") {
+      // une case jamais ouverte s'ouvre toute l'année : dire « 2 classes » suppose que le lieu est libre
+      const availability = now.length ? cur.availability : { ...cur.availability, [id]: [...SEGMENTS] };
+      s.updatePlace(placeId, { availability, capacities: withCapacityAt(cur, id, count) });
+      return;
+    }
     const next = add ? applyBrush(now, brush) : removeBrush(now, brush);
     s.updatePlace(placeId, { availability: { ...cur.availability, [id]: next } });
   };
@@ -81,9 +92,36 @@ export function PlacesPage() {
       ) : (
         <>
           <div className="sticky top-0 z-10 -mx-2 mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 shadow-sm backdrop-blur">
-            <span className="flex items-center gap-2 text-sm font-medium text-slate-600">
-              <PaintBucket size={16} /> {t("places.brush")}
-            </span>
+            <PaintBucket size={16} className="text-slate-600" />
+            <div>
+              <Segmented
+                value={tool}
+                onChange={setTool}
+                options={[
+                  { value: "when", label: t("places.toolWhen") },
+                  { value: "count", label: t("places.toolCount") },
+                ]}
+              />
+            </div>
+            {tool === "count" ? (
+              <>
+                <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1" role="radiogroup" aria-label={t("places.toolCount")}>
+                  {COUNTS.map((n) => (
+                    <button
+                      key={n}
+                      role="radio"
+                      aria-checked={count === n}
+                      onClick={() => setCount(n)}
+                      className={clsx("rounded-lg px-3 py-1.5 text-sm font-medium transition", count === n ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800")}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                <p className="basis-full text-xs text-slate-500">{t("places.countHint", { count })}</p>
+              </>
+            ) : (
+            <>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("places.brush")}>
               {BRUSH_GROUPS.map(({ mode, brushes }, g) => (
                 <div key={g} role="presentation" className="flex items-center gap-1 rounded-xl bg-slate-100 p-1">
@@ -118,11 +156,15 @@ export function PlacesPage() {
               )}
               {t("places.brushHint")}
             </p>
+            </>
+            )}
           </div>
 
           <Board>
             {ws.places.map((pl) => {
               const others = ws.places.filter((o) => o.id !== pl.id);
+              const most = mostClasses(pl);
+              const varies = Object.keys(pl.capacities ?? {}).length > 0;
               const clash = others.find((o) => colorDistance(o.color, pl.color) < TOO_CLOSE);
               return (
                 <Column
@@ -215,21 +257,29 @@ export function PlacesPage() {
                   <DayTeachers value={pl.teachersByDay} hint={t("days.placeHint")} onChange={(teachersByDay) => s.updatePlace(pl.id, { teachersByDay })} />
                   <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
                     <Checkbox label={t("places.outdoor")} hint={t("places.outdoorHint")} checked={pl.outdoor} onChange={(outdoor) => s.updatePlace(pl.id, { outdoor })} />
-                    <div className="flex items-center justify-between px-3 py-1" title={t("places.capacityHint")}>
-                      <span className="text-sm text-slate-700">{t("places.capacity")}</span>
-                      <div className="flex items-center gap-1">
-                        <IconButton label={t("common.less")} onClick={() => s.updatePlace(pl.id, { capacity: Math.max(1, pl.capacity - 1) })}>
-                          <Minus size={14} />
-                        </IconButton>
-                        <span className="min-w-4 text-center text-sm font-semibold">{pl.capacity}</span>
-                        <IconButton label={t("common.more")} onClick={() => s.updatePlace(pl.id, { capacity: pl.capacity + 1 })}>
-                          <Plus size={14} />
-                        </IconButton>
-                      </div>
+                  </div>
+                  <SectionLabel>{t("places.capacity")}</SectionLabel>
+                  <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
+                    <div className="flex items-center justify-between px-3 py-1">
+                      <span className="text-sm text-slate-700">{t("places.usually")}</span>
+                      <Stepper value={pl.capacity} min={1} max={99} label={t("places.capacityHint")} onChange={(capacity) => s.updatePlace(pl.id, { capacity })} />
                     </div>
-                    {pl.capacity >= MANY_CLASSES && (
+                    {most > 1 &&
+                      ws.sports.filter((sp) => sp.placeIds.includes(pl.id)).map((sp) => (
+                        <div key={sp.id} className="flex items-center justify-between px-3 py-1">
+                          <span className="truncate text-sm text-slate-500">{t("places.whenSport", { sport: sp.name })}</span>
+                          <Stepper
+                            value={sportLimit(pl, sp.id)}
+                            min={1}
+                            max={most}
+                            label={t("places.sportHint", { sport: sp.name })}
+                            onChange={(n) => s.updatePlace(pl.id, { sportCapacity: withSportLimit(pl, sp.id, n) })}
+                          />
+                        </div>
+                      ))}
+                    {most >= MANY_CLASSES && (
                       <p className="flex items-center gap-2 bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-                        <AlertTriangle size={14} className="shrink-0" /> {t("places.manyClasses", { count: pl.capacity })}
+                        <AlertTriangle size={14} className="shrink-0" /> {t("places.manyClasses", { count: most })}
                       </p>
                     )}
                   </div>
@@ -240,14 +290,14 @@ export function PlacesPage() {
                       <Button size="sm" variant="ghost" onClick={() => fillAll(pl, [])}>{t("places.clear")}</Button>
                     </div>
                   </div>
-                  <p className="px-1 text-xs text-slate-500">{t("places.availabilityHint", { count: pl.capacity })}</p>
+                  <p className="px-1 text-xs text-slate-500">{t("places.availabilityHint")}</p>
                   <div className="touch-none">
                     <TimetableGrid
                       compact
                       timetable={ws.timetable!}
                       cellClassName={() => "cursor-crosshair hover:brightness-95"}
                       onCellPointerDown={(_, id) => {
-                        const add = brush === "erase" || !brushCovered(pl.availability[id] ?? [], brush);
+                        const add = tool === "count" || brush === "erase" || !brushCovered(pl.availability[id] ?? [], brush);
                         paint.current = { placeId: pl.id, add };
                         apply(pl.id, id, add);
                       }}
@@ -258,14 +308,17 @@ export function PlacesPage() {
                         if (c.closed) return null;
                         const segs = pl.availability[id] ?? [];
                         const full = segs.length === SEGMENTS.length;
+                        const room = capacityAt(pl, id);
+                        const when = full ? t("places.year") : segmentsName(segs);
                         return (
                           <div
                             className="absolute inset-0 flex items-center justify-center overflow-hidden text-[11px] font-semibold leading-none text-slate-800"
                             data-testid={`avail-${pl.id}-${id}`}
                             style={full ? { background: pl.color, color: textOn(pl.color) } : segs.length ? { background: `color-mix(in srgb, ${pl.color} 35%, transparent)` } : undefined}
-                            title={segs.length ? `${segs.map((seg) => t(segmentKey(seg))).join(", ")} · ${t("places.atOnce", { count: pl.capacity })}` : t("places.never")}
+                            title={segs.length ? `${segs.map((seg) => t(segmentKey(seg))).join(", ")} · ${t("places.atOnce", { count: room })}` : t("places.never")}
                           >
-                            {full ? t("places.year") : segmentsName(segs)}
+                            {tool === "count" && segs.length > 0 ? <span className="text-sm">{room}</span> : when}
+                            {tool === "when" && varies && segs.length > 0 && <span className="ml-1 opacity-75">×{room}</span>}
                           </div>
                         );
                       }}

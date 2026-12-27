@@ -77,8 +77,8 @@ def _assign(ws: Workspace, sol: Solution, limit: float) -> dict[tuple[int, int],
                                      for r in range(a.row, a.row + a.span) for seg in PERIODS[a.period]]
                 for key in when[ai, pi, tid]:
                     busy.setdefault(key, []).append(v)
-            gap = m.new_int_var(0, pl.groups, "")
-            m.add(sum(chosen) + gap == pl.groups)
+            gap = m.new_bool_var("")
+            m.add(sum(chosen) + gap == 1)
             missing.append(gap)
     for terms in busy.values():
         m.add_at_most_one(terms)
@@ -112,7 +112,7 @@ def _first_try(sol: Solution, when: dict[tuple[int, int, str], list[tuple]]) -> 
         level = sol.assignments[ai].level_id
         free = [tid for tid in who if taken.isdisjoint(when[ai, pi, tid])]
         free.sort(key=lambda tid: (level, tid) not in known)
-        for tid in free[:sol.assignments[ai].placements[pi].groups]:
+        for tid in free[:1]:
             chosen.add((ai, pi, tid))
             known.add((level, tid))
             taken.update(when[ai, pi, tid])
@@ -125,7 +125,7 @@ def _apply(ws: Workspace, sol: Solution, chosen: dict[tuple[int, int], list[str]
     for ai, a in enumerate(sol.assignments):
         for pi, pl in enumerate(a.placements):
             pl.teacher_ids = list(chosen.get((ai, pi), []))
-            if len(pl.teacher_ids) < pl.groups:
+            if not pl.teacher_ids:
                 params = {"level": levels[a.level_id], "place": places[pl.place_id], "period": a.period}
                 sol.violations.append(Violation(rule="no_teacher", levelId=a.level_id, period=a.period,
                                                 placeId=pl.place_id, params=params,

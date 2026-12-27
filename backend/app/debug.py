@@ -46,7 +46,7 @@ def summary(ws: Workspace) -> str:
                             for w, week in enumerate(lv.cycle))
         sports = ", ".join(names.get(s, f"<sport supprimé {s}>") for s in lv.sport_ids) or "aucun"
         each = "une activité par séance, " if lv.per_session else ""
-        out.append(f"  - {lv.name} [{lv.id}] : {lv.mode}, {each}{lv.groups} classe(s) simultanée(s), rythme {rhythm}, "
+        out.append(f"  - {lv.name} [{lv.id}] : {lv.mode}, {each}rythme {rhythm}, "
                    f"sports : {sports}")
         members = [c.name for c in ws.classes if c.level_id == lv.id]
         if members:
@@ -60,7 +60,9 @@ def summary(ws: Workspace) -> str:
     for pl in ws.places:
         per_period = ", ".join(f"{p}={sum(all(seg in segs for seg in PERIODS[p]) for segs in pl.availability.values())}"
                                for p in PERIODS)
-        out.append(f"  - {pl.name} [{pl.id}] capacité {pl.capacity}{', extérieur' if pl.outdoor else ''} ; "
+        special = "".join(f", {names.get(s, s)} {n}" for s, n in pl.sport_capacity.items())
+        special += "".join(f", case {s} : {n}" for s, n in sorted(pl.capacities.items()))
+        out.append(f"  - {pl.name} [{pl.id}] {pl.capacity} classe(s) à la fois{special}{', extérieur' if pl.outdoor else ''} ; "
                    f"cases disponibles par période : {per_period}")
     out.append("\nRÈGLES : " + json.dumps(ws.settings.model_dump(by_alias=True), ensure_ascii=False))
     out.append("PRÉFÉRENCES : " + json.dumps(ws.preferences.model_dump(by_alias=True), ensure_ascii=False))

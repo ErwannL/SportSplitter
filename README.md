@@ -35,13 +35,16 @@ Dans les deux cas, on peut **attribuer des lieux à un professeur** : il n'est a
 2. **Classes** : niveaux libres (6e, Terminale, L1… ou n'importe quel nom), avec :
    * un **rythme** sur 1 à 4 semaines, par exemple 1h par semaine, 2×2h30, 2h puis 4h en alternance, ou 4×1h / 2×1h30 / rien ;
    * le **nombre de classes** (10 classes de 6e, 5 de 5e…), avec leurs noms : chacune a son propre planning ;
-   * le nombre de **classes en même temps** (2 ou plus pour une barrette) ;
    * l'année en 3 trimestres, 2 semestres ou **4 périodes**, et les sports ;
    * **une activité différente par séance** (sinon, la même activité à toutes les séances de la semaine).
 
    Au collège, les règles habituelles sont déjà réglées : 6e par trimestre avec une activité par séance (6 dans l'année) ; 5e, 4e et 3e avec la même activité aux deux séances et 4 activités dans l'année. Avec les emplois du temps des profs, le rythme est remplacé par la liste des classes du niveau.
-3. **Sports** : *prioritaire* (toujours placé), *barrette* (les classes simultanées du niveau ensemble dans un lieu), lieux possibles et **prof par jour** (la natation : prof A le lundi, prof B le mercredi ; un jour vide reste ouvert à tous).
-4. **Lieux** : couleur, extérieur ou non, nombre de **classes à la fois** (pas d'élèves), prof par jour, et disponibilités peintes sur la grille : chaque case dit en toutes lettres quand le lieu est libre (Année, T1, T2, S1…).
+3. **Sports** : *prioritaire* (toujours placé), *barrette* (les classes d'un même niveau y vont ensemble, jamais seules), lieux possibles et **prof par jour** (la natation : prof A le lundi, prof B le mercredi ; un jour vide reste ouvert à tous).
+4. **Lieux** : couleur, extérieur ou non, prof par jour, et deux choses à peindre sur la grille :
+   * **Quand est-il libre ?** Chaque case dit en toutes lettres quand le lieu est libre (Année, T1, T2, S1…) ;
+   * **Combien de classes ?** Le nombre de classes (pas d'élèves) accueillies en même temps, heure par heure : la piscine peut en prendre 2 le mardi matin et une seule le jeudi.
+
+   Chaque lieu a un nombre habituel, et une limite par sport : le gymnase prend 2 classes, mais une seule en badminton.
 5. **Profs** : lieux attribués (aussi depuis la page Lieux), et cours de chacun, modifiables à la souris (une classe, ou plusieurs ensemble, toutes les semaines ou une sur deux).
 6. Le bouton **Générer** se débloque quand tout est configuré.
 7. L'algorithme place les séances (sauf si les horaires viennent des profs), choisit le sport de chaque période et le lieu de chaque séance. Il rend le meilleur planning puis des variantes vraiment différentes (30 au maximum). Si aucune n'existe, il propose les meilleurs compromis et indique la règle non respectée. Vous pouvez parcourir les solutions, semaine par semaine du cycle, puis télécharger la meilleure, celle affichée ou toutes (Excel).
@@ -57,7 +60,7 @@ Dans les deux cas, on peut **attribuer des lieux à un professeur** : il n'est a
 
 ## Administration
 
-La page **Administration** permet de modifier les règles métier de l'algorithme (hiver souple, strict ou ignoré, nombre d'écarts tolérés, sports prioritaires obligatoires, répétition des sports, taille minimale d'une barrette, nombre de solutions et temps de calcul).
+La page **Administration** permet de modifier les règles métier de l'algorithme (hiver souple, strict ou ignoré, sports prioritaires obligatoires, répétition des sports, taille minimale d'une barrette, nombre de solutions et temps de calcul).
 Ces règles sont **globales** ; seul un utilisateur de rôle `admin` (rôle transmis par Orqea) peut les modifier.
 
 ## Connexion via Orqea
@@ -117,19 +120,18 @@ L'année est découpée en 4 segments : Sept–Nov (T1/S1/P1), Déc–Janv (T2/S
 |---|---|
 | Séances placées sur des créneaux ouverts contigus de la bonne durée, même créneau toute l'année | stricte |
 | Séances d'un niveau dans une même semaine : sans chevauchement, sur des jours différents | réglable |
-| Classes simultanées d'un niveau hors barrette dans des lieux différents | réglable : obligatoire, souhaité (écarts limités) ou libre |
-| Un sport par période et par niveau (par classe avec les emplois du temps des profs), ou un par séance si le niveau le demande ; chaque sport au plus une fois (au moins une fois s'il y a moins de sports que de périodes) | stricte |
-| Sport prioritaire toujours placé | stricte |
+| Un sport par période et par niveau (par classe avec les emplois du temps des profs), ou un par séance si le niveau le demande ; chaque sport au plus une fois | stricte, sauf s'il y a moins de sports que de périodes, ou si les lieux des autres sports sont pleins : la classe refait alors un sport, le moins souvent possible, et le planning le dit (réglable) |
+| Sport prioritaire toujours placé ; avec les horaires des profs, une classe dont le cours ne le permet pas est signalée | stricte (réglable) |
 | Lieu compatible avec le sport, disponible sur toute la période | stricte |
-| Capacité du lieu sur chaque créneau, chaque segment et chaque semaine réelle du cycle commun | stricte |
-| Barrette : au moins 2 classes simultanées, toutes dans le même lieu | stricte |
+| Nombre de classes en même temps dans un lieu, selon l'heure et le sport, pour chaque segment et chaque semaine réelle du cycle commun. Une classe prend une part du lieu : la moitié si son sport y tient à 2, tout s'il y est seul. Des classes réunies avec le même prof comptent pour une | stricte |
+| Barrette : au moins 2 classes du niveau ensemble, au même moment et dans le même lieu | stricte |
 | Un professeur n'a jamais deux séances en même temps et ne va que dans ses lieux, s'il en a | stricte |
 | Le prof choisi pour un sport ou un lieu un jour donné l'encadre ce jour-là (ce choix passe avant les lieux attribués) | stricte |
-| Pas de lieu extérieur en hiver | réglable : souple (écarts limités, 1 par défaut), stricte ou ignorée |
+| Pas de lieu extérieur en hiver | réglable : souple (évité autant que possible, chaque écart est signalé), stricte ou ignorée |
 
 ## Structure
 
 ```
-backend/   FastAPI, solveurs CP-SAT (app/solver.py : place les séances ; app/fixed.py : horaires des profs ; app/units.py : classes d'un niveau), import des profs (app/teachers_io.py), import/export Excel, tests pytest
+backend/   FastAPI, solveurs CP-SAT (app/solver.py : place les séances ; app/fixed.py : horaires des profs ; app/units.py : classes d'un niveau ; app/capacity.py : classes à la fois dans un lieu), import des profs (app/teachers_io.py), import/export Excel, tests pytest
 frontend/  React + TypeScript + Tailwind + Zustand, tests vitest
 ```

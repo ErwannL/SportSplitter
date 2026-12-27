@@ -19,32 +19,23 @@ FR: dict[str, str] = {
     "priority_impossible": ("Le sport prioritaire « {sport} » ne peut être placé à aucune période pour « {level} » : "
                             "aucun de ses lieux n'est disponible (avec un professeur) sur tous les créneaux de ce niveau."),
     "barrette_single": ("« {sport} » ne sera jamais programmé pour « {level} » : c'est une barrette (au moins {min} classes "
-                        "ensemble) et ce niveau n'a que {count} classe à la fois."),
+                        "ensemble) et ce niveau n'a que {count} classe(s)."),
     "sport_period_unavailable": ("« {sport} » ne peut pas être pratiqué par « {level} » au {period} : "
                                  "aucun lieu disponible sur tous ses créneaux."),
     "level_blocked": ("« {level} » : {count} période(s) sans aucun sport possible "
                       "(vérifiez les disponibilités des lieux)."),
     "not_enough_sports": "« {level} » a {count} sport(s) pour {periods} périodes et la répétition est désactivée.",
-    "no_solution": ("Aucune combinaison ne respecte toutes les règles : trop de classes pour les lieux "
-                    "disponibles sur certains créneaux. Ajoutez des disponibilités ou des lieux."),
-    "winter_limit": ("Le meilleur planning utilise {count} fois un lieu extérieur en hiver, "
-                     "au-delà de la limite autorisée ({max})."),
-    "relaxed": "Aucun planning parfait : meilleure solution avec {count} règle(s) d'hiver non respectée(s).",
+    "relaxed": "Aucun planning parfait : la meilleure solution a {count} écart(s) aux règles.",
     "winter_outdoor": "« {level} » utilise un lieu extérieur ({place}) pendant l'hiver ({period}).",
     "duration_impossible": ("« {level} » a une séance de {duration} mais aucune suite de créneaux ouverts "
                             "de cette durée n'existe dans la grille."),
     "too_many_sessions": "« {level} » a {count} séances dans une semaine pour seulement {days} jours.",
-    "separate_limit": ("Le meilleur planning met {count} fois des classes d'un même niveau dans le même lieu, "
-                       "au-delà de la limite autorisée ({max})."),
-    "same_place": "Plusieurs classes de « {level} » partagent « {place} » ({period}).",
-    "separate_impossible": ("« {sport} » n'a pas assez de lieux pour séparer les {count} classes de « {level} » "
-                            "(hors barrette, chaque classe doit être dans un lieu différent)."),
     "level_alone_impossible": ("« {level} » ne peut pas être planifié, même seul : ses sports, leurs lieux et "
                                "leurs disponibilités ne permettent pas de couvrir toutes ses périodes."),
     "place_overloaded": ("« {place} » est demandé par trop de classes en même temps : {levels} le {day} à {time} "
                          "({segment}), alors qu'il n'accueille que {capacity} classe(s)."),
     "barrette_capacity": ("« {sport} » est en barrette pour « {level} », mais aucun de ses lieux n'accueille "
-                          "{count} classes en même temps : le sport est ignoré pour ce niveau."),
+                          "{count} classes à la fois pour ce sport : le sport est ignoré pour ce niveau."),
     "no_level": "Aucun niveau n'est configuré.",
     "level_no_session": "Le niveau « {level} » n'a aucune séance dans son rythme.",
     "no_teacher_lesson": "Aucun professeur n'a de cours : importez les emplois du temps des professeurs.",
@@ -64,7 +55,11 @@ FR: dict[str, str] = {
     "priority_overload": ("Trop de classes ont cours en même temps pour que chacune fasse {sports} dans l'année : "
                           "tout tiendrait si ce n'était pas obligatoire."),
     "no_teacher": "Aucun professeur disponible pour « {level} » à « {place} » ({period}).",
-    "same_level_place": "Plusieurs classes de « {level} » partagent « {place} ».",
+    "sport_shared": ("« {sport} » : ses lieux ne peuvent recevoir que {count} classe(s) de « {level} » dans l'année, "
+                     "sur {need}. Les autres referont un de leurs autres sports."),
+    "sport_again": "« {level} » fait « {sport} » plusieurs fois : les lieux de ses autres sports sont pleins.",
+    "duplicate_class": "Plusieurs classes portent le même nom : {classes}.",
+    "class_no_lesson": "Aucun professeur n'a cours avec : {classes}. Ces classes ne sont pas dans le planning.",
     "too_long": "Le calcul n'a pas eu le temps de trouver un planning, mais rien ne prouve que c'est impossible.",
     "sport_too_small": ("« {sport} » : ses lieux ne peuvent recevoir que {count} classe(s) de « {level} » dans "
                         "l'année, alors que les {need} doivent en faire."),
@@ -88,25 +83,16 @@ EN: dict[str, str] = {
     "priority_impossible": ("Priority sport “{sport}” cannot be placed in any period for “{level}”: "
                             "none of its places is available (with a teacher) on all of this level's slots."),
     "barrette_single": ("“{sport}” will never be scheduled for “{level}”: it is a paired sport (at least {min} classes "
-                        "together) and this level has only {count} class at a time."),
+                        "together) and this level has only {count} class(es)."),
     "sport_period_unavailable": ("“{sport}” cannot be done by “{level}” during the {period}: "
                                  "no place available on all its slots."),
     "level_blocked": "“{level}”: {count} period(s) with no possible sport (check place availability).",
     "not_enough_sports": "“{level}” has {count} sport(s) for {periods} periods and repetition is disabled.",
-    "no_solution": ("No combination satisfies every rule: too many classes for the places available on some "
-                    "slots. Add availability or places."),
-    "winter_limit": ("The best planning uses an outdoor place in winter {count} time(s), "
-                     "above the allowed limit ({max})."),
-    "relaxed": "No perfect planning: best solution breaks the winter rule {count} time(s).",
+    "relaxed": "No perfect planning: the best solution breaks the rules {count} time(s).",
     "winter_outdoor": "“{level}” uses an outdoor place ({place}) during winter ({period}).",
     "duration_impossible": ("“{level}” has a {duration} session but no run of open slots of that length "
                             "exists in the grid."),
     "too_many_sessions": "“{level}” has {count} sessions in one week for only {days} days.",
-    "separate_limit": ("The best planning puts classes of the same level in the same place {count} time(s), "
-                       "above the allowed limit ({max})."),
-    "same_place": "Several classes of “{level}” share “{place}” ({period}).",
-    "separate_impossible": ("“{sport}” does not have enough places to split the {count} classes of “{level}” "
-                            "(unless paired, each class must be in a different place)."),
     "level_alone_impossible": ("“{level}” cannot be scheduled even on its own: its sports, their places and "
                                "their availability cannot cover all its periods."),
     "place_overloaded": ("“{place}” is needed by too many classes at once: {levels} on {day} at {time} "
@@ -131,7 +117,11 @@ EN: dict[str, str] = {
     "priority_overload": ("Too many classes have lessons at the same time for each of them to do {sports} in the "
                           "year: everything would fit if it were not mandatory."),
     "no_teacher": "No teacher available for “{level}” at “{place}” ({period}).",
-    "same_level_place": "Several classes of “{level}” share “{place}”.",
+    "sport_shared": ("“{sport}”: its places can only take {count} class(es) of “{level}” in the year, out of {need}. "
+                     "The others will do one of their other sports again."),
+    "sport_again": "“{level}” does “{sport}” several times: the places of its other sports are full.",
+    "duplicate_class": "Several classes have the same name: {classes}.",
+    "class_no_lesson": "No teacher has a lesson with: {classes}. These classes are not in the planning.",
     "too_long": "The calculation ran out of time before finding a planning, but nothing proves it is impossible.",
     "sport_too_small": ("“{sport}”: its places can only take {count} class(es) of “{level}” in the year, but all "
                         "{need} must do it."),

@@ -2,6 +2,7 @@ import { Volleyball } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { DayTeachers } from "../components/DayTeachers";
 import { TabIssues } from "../components/IssueList";
+import { sportLimit } from "../lib/capacity";
 import { useT } from "../prefs";
 import { useStore } from "../store";
 import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel } from "../components/ui";
@@ -56,7 +57,12 @@ export function SportsPage() {
                         label={pl.name}
                         to={`/lieux?focus=${pl.id}`}
                         color={pl.color}
-                        sub={pl.outdoor ? <span className="text-[10px] font-semibold text-emerald-600">{t("sports.ext")}</span> : undefined}
+                        sub={
+                          <span className="flex items-center gap-1 text-[10px] text-slate-500">
+                            {pl.outdoor && <span className="font-semibold text-emerald-600">{t("sports.ext")}</span>}
+                            {t("places.atOnce", { count: sportLimit(pl, sp.id) })}
+                          </span>
+                        }
                         onRemove={() => s.updateSport(sp.id, { placeIds: sp.placeIds.filter((x) => x !== id) })}
                       />
                     );

@@ -110,12 +110,8 @@ export function ClassesPage() {
                           ))}
                         </div>
                       )}
-                      <div className="flex items-center justify-between px-3 py-1" title={t("classes.groupsHint")}>
-                        <span className="text-sm text-slate-700">{t("classes.groups")}</span>
-                        <Stepper value={lv.groups} min={1} max={members.length || 20} label={t("classes.groupsHint")} onChange={(groups) => s.updateLevel(lv.id, { groups })} />
-                      </div>
                     </div>
-                    <p className="px-3 text-xs text-slate-500">{t("classes.totalText", { count: classCount(ws, lv), groups: lv.groups, slots: Math.ceil(classCount(ws, lv) / lv.groups) })}</p>
+                    <p className="px-3 text-xs text-slate-500">{t("classes.totalText")}</p>
                   </>
                 )}
                 <div className="flex items-center justify-between">
