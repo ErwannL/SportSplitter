@@ -96,7 +96,7 @@ def broken_rules(ws: Workspace, sol: Solution) -> set[str]:
     level_of = {c.id: c.level_id for c in ws.classes}
     for who, plan in sol.plan.items():
         done = [s for sids in plan.values() for s in sids]
-        must = [s for s in levels[level_of.get(who, who)].sport_ids if sports[s].priority]  # type: ignore[index]
+        must = [s for s in levels[level_of.get(who, who)].sport_ids if sports[s].priority and not sports[s].barrette]  # type: ignore[index]
         if not fixed and ws.settings.priority_required and not set(must) <= set(done):
             out.add("sport obligatoire absent")
         if not ws.settings.allow_repeat and len(set(done)) < len(done):

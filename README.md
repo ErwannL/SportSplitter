@@ -121,7 +121,7 @@ L'année est découpée en 4 segments : Sept–Nov (T1/S1/P1), Déc–Janv (T2/S
 | Séances placées sur des créneaux ouverts contigus de la bonne durée, même créneau toute l'année | stricte |
 | Séances d'un niveau dans une même semaine : sans chevauchement, sur des jours différents | réglable |
 | Un sport par période et par niveau (par classe avec les emplois du temps des profs), ou un par séance si le niveau le demande ; chaque sport au plus une fois | stricte, sauf s'il y a moins de sports que de périodes, ou si les lieux des autres sports sont pleins : la classe refait alors un sport, le moins souvent possible, et le planning le dit (réglable) |
-| Sport prioritaire toujours placé ; avec les horaires des profs, une classe dont le cours ne le permet pas est signalée | stricte (réglable) |
+| Sport prioritaire toujours placé ; avec les horaires des profs, une classe dont le cours ne le permet pas est signalée ; une barrette impossible (une seule classe, ou lieu trop petit) est signalée et laissée de côté | stricte (réglable) |
 | Lieu compatible avec le sport, disponible sur toute la période | stricte |
 | Nombre de classes en même temps dans un lieu, selon l'heure et le sport, pour chaque segment et chaque semaine réelle du cycle commun. Une classe prend une part du lieu : la moitié si son sport y tient à 2, tout s'il y est seul. Des classes réunies avec le même prof comptent pour une | stricte |
 | Barrette : au moins 2 classes du niveau ensemble, au même moment et dans le même lieu | stricte |

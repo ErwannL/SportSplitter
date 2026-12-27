@@ -287,15 +287,14 @@ def diagnose(ws: Workspace) -> list[Issue]:
         playable = 0
         for sp in lsports:
             need = together(ws, sp)
-            # un sport obligatoire ne peut pas être laissé de côté sur un simple avertissement
-            gravity = "error" if sp.priority and cfg.priority_required else "warning"
+            # seulement un avertissement, même pour un sport obligatoire : souvent, les classes ne sont pas encore saisies
             if class_count(ws, lv) < need:
-                issues.append(issue("barrette_single", severity=gravity, target=sp.id, target_type="sport",
+                issues.append(issue("barrette_single", severity="warning", target=sp.id, target_type="sport",
                                     sport=sp.name, level=lv.name, min=need, count=class_count(ws, lv)))
                 continue
             if max((capacity.limit(p, sp.id, c.slot_id) for p in ws.places if p.id in sp.place_ids
                     for c in ws.timetable.cells), default=need) < need:  # type: ignore[union-attr]
-                issues.append(issue("barrette_capacity", severity=gravity, target=sp.id, target_type="sport",
+                issues.append(issue("barrette_capacity", severity="warning", target=sp.id, target_type="sport",
                                     sport=sp.name, level=lv.name, count=need))
                 continue
             possible = [p for p in periods if possible_in(ws, lv, sp, mine, p)]
