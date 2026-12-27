@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.schemas import Cell, Level, Place, Settings, Sport, TimeRow, Timetable, Workspace
+from app.schemas import Cell, Level, Place, SchoolClass, Settings, Sport, TimeRow, Timetable, Workspace
 
 ALL = ["Q1", "Q2", "Q3", "Q4"]
 
@@ -32,13 +32,19 @@ def slots(tt: Timetable) -> list[str]:
     return [c.slot_id for c in tt.cells if not c.closed]
 
 
-def place(pid: str, avail: dict[str, list[str]] | list[str], outdoor=False, capacity=1) -> Place:
+def place(pid: str, avail: dict[str, list[str]] | list[str], outdoor=False, capacity=1, **more) -> Place:
     availability = avail if isinstance(avail, dict) else {s: list(ALL) for s in avail}
-    return Place(id=pid, name=pid.capitalize(), outdoor=outdoor, capacity=capacity, availability=availability)
+    return Place(id=pid, name=pid.capitalize(), outdoor=outdoor, capacity=capacity, availability=availability, **more)
 
 
-def level(lid, sports, mode="trimestre", cycle=None, groups=1, name=None) -> Level:
-    return Level(id=lid, name=name or lid, mode=mode, sportIds=sports, groups=groups, cycle=cycle or [[60]])
+def level(lid, sports, mode="trimestre", cycle=None, name=None) -> Level:
+    return Level(id=lid, name=name or lid, mode=mode, sportIds=sports, cycle=cycle or [[60]])
+
+
+def classes(ws: Workspace, lid: str, count: int) -> Workspace:
+    """Donne ``count`` classes au niveau : 0, 1, 2…"""
+    ws.classes += [SchoolClass(id=f"{lid}{i}", name=f"{lid}{chr(65 + i)}", levelId=lid) for i in range(count)]
+    return ws
 
 
 def sport(sid, places, priority=False, barrette=False) -> Sport:

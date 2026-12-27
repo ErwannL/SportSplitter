@@ -18,7 +18,7 @@ from app.schemas import PERIODS, Lesson, Level, SchoolClass, Settings, Teacher, 
 from app.solver import solve
 from app.validation import validate
 
-from .factories import ALL, grid, level, place, slots, sport, workspace
+from .factories import ALL, classes, grid, level, place, slots, sport, workspace
 
 DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"]
 HOURS = [f"{h}h - {h + 1}h" for h in range(8, 18)]
@@ -371,21 +371,31 @@ def test_barrette_needs_two_classes_in_the_same_place():
 
 
 def test_same_level_in_one_place():
-    def ws(rule):
-        return small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE, capacity=2)],
-                     [sport("s", ["gym"]), sport("t", ["gym"])], separatePlacesRule=rule)
-    assert solve(ws("hard")).status == "infeasible"
-    soft = solve(ws("soft"))
-    assert soft.status == "relaxed" and {v.rule for v in soft.solutions[0].violations} == {"same_level_place"}
-    assert solve(ws("off")).status == "ok"
+    """Le nombre de classes du lieu décide, même pour deux classes du même niveau."""
+    def ws(**more):
+        return small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE, **more)],
+                     [sport("s", ["gym"]), sport("t", ["gym"])])
+    assert solve(ws(capacity=2)).status == "ok"
+    assert "course_no_place" in codes(solve(ws(capacity=1)))
+    assert "course_no_place" in codes(solve(ws(capacity=2, capacities={"0-0": 1})))
+    # « s » se fait à une classe à la fois : les deux classes doivent se rabattre sur « t »
+    again = solve(ws(capacity=2, sportCapacity={"s": 1}))
+    assert again.status == "relaxed" and {v.rule for v in again.solutions[0].violations} == {"sport_again"}
+    ok = ws(capacity=2, sportCapacity={"s": 1})
+    ok.sports.append(sport("u", ["gym"]))
+    ok.levels[0].sport_ids.append("u")
+    for sol in solve(ok).solutions:
+        assert all("s" not in sids for plan in sol.plan.values() for sids in plan.values())
 
 
-def test_soft_same_level_ignores_barrette_sports():
-    sports = [sport("s", ["gym"], barrette=True), sport("t", ["gym"])]
-    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE, capacity=2)], sports,
-               separatePlacesRule="soft")
+def test_a_class_repeats_a_sport_when_the_other_places_are_full():
+    places = [place("gym", FREE, capacity=2), place("pool", {"0-0": ["Q1", "Q2"]})]
+    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, places, [sport("s", ["gym"]), sport("t", ["pool"])])
     res = solve(ws)
-    assert res.status == "relaxed" and len(res.solutions[0].violations) == 1
+    assert res.status == "relaxed" and [v.rule for v in res.solutions[0].violations] == ["sport_again"]
+    assert "« S »" in res.solutions[0].violations[0].message
+    ws.settings.allow_repeat = False
+    assert "course_no_place" in codes(solve(ws))
 
 
 def test_winter_rules():
@@ -421,7 +431,7 @@ def test_time_limit_without_any_solution(monkeypatch):
     from ortools.sat.python import cp_model
     monkeypatch.setattr(cp_model.CpSolver, "solve", lambda *_: cp_model.UNKNOWN)
     ws = small({"X": [at("a")]}, {"a": "6e"}, [place("gym", FREE)], [sport("s", ["gym"]), sport("t", ["gym"])])
-    assert "no_solution" in codes(solve(ws))
+    assert "too_long" in codes(solve(ws))
 
 
 def test_validation_of_teachers():
@@ -440,13 +450,13 @@ def test_validation_of_teachers():
 # ------------------------------------------------------------------ horaires placés par SportSplitter
 
 
-def auto(teachers, n_places=2, groups=2, **settings) -> Workspace:
-    tt = grid(days=2, minutes=[60, 60])
+def auto(teachers, n_places=2, count=2, **settings) -> Workspace:
+    tt = grid(days=1, minutes=[60])
     ids = [f"l{i}" for i in range(n_places)]
-    ws = workspace(tt, [level("6e", ["s"], groups=groups, mode="semestre")], [sport("s", ids)],
+    ws = workspace(tt, [level("6e", ["s"], mode="semestre")], [sport("s", ids)],
                    [place(p, slots(tt)) for p in ids], **settings)
     ws.teachers = teachers
-    return ws
+    return classes(ws, "6e", count)
 
 
 def test_auto_assigns_a_teacher_to_each_class_in_their_place():
@@ -455,7 +465,7 @@ def test_auto_assigns_a_teacher_to_each_class_in_their_place():
     assert res.status == "ok"
     for sol in res.solutions:
         for a in sol.assignments:
-            assert {p.place_id: p.teacher_ids for p in a.placements} == {"l0": ["Y"], "l1": ["X"]}
+            assert (a.placements[0].place_id, a.placements[0].teacher_ids) in [("l0", ["Y"]), ("l1", ["X"])]
 
 
 def test_auto_not_enough_teachers():
@@ -472,7 +482,7 @@ def test_auto_reports_a_class_without_teacher():
     from app.teachers import assign_all
     ws = auto([Teacher(id="X", name="X", placeIds=["l0", "l1"]), Teacher(id="Y", name="Y", placeIds=["l2"])], 3)
     a = Assignment(slotId="0-0", levelId="6e", period="S1", sportId="s", minutes=60,
-                   placements=[Placement(placeId="l0", groups=1), Placement(placeId="l1", groups=1)])
+                   placements=[Placement(placeId="l0"), Placement(placeId="l1")])
     sol = Solution(index=0, plan={}, assignments=[a])
     assign_all(ws, [sol])
     assert [v.rule for v in sol.violations] == ["no_teacher"]
@@ -480,8 +490,7 @@ def test_auto_reports_a_class_without_teacher():
 
 
 def test_auto_place_overloaded_with_teachers():
-    ws = auto([Teacher(id="X", name="X"), Teacher(id="Y", name="Y")], groups=1, n_places=1)
-    ws.timetable = grid(days=1, minutes=[60])
+    ws = auto([Teacher(id="X", name="X"), Teacher(id="Y", name="Y")], count=0, n_places=1)
     ws.levels.append(level("5e", ["s"], mode="semestre"))
     assert codes(solve(ws)) == {"place_overloaded"}
 

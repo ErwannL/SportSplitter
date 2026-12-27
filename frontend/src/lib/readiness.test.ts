@@ -11,7 +11,7 @@ const base = (): Workspace => ({
     cells: [{ day: 0, row: 0, rowSpan: 1, closed: false, entries: [{ level: "6eme", groups: 1 }, { level: "6EME ", groups: 1 }] }],
     fileName: "t.xlsx",
   },
-  levels: [{ id: "l", name: "6eme", mode: "trimestre", sportIds: ["s"], groups: 1, cycle: [[120]], perSession: false }],
+  levels: [{ id: "l", name: "6eme", mode: "trimestre", sportIds: ["s"], cycle: [[120]], perSession: false }],
   sports: [{ id: "s", name: "Bad", priority: false, barrette: false, placeIds: ["p"] }],
   places: [{ id: "p", name: "Gym", color: "#000000", outdoor: false, capacity: 1, availability: { "0-0": ["Q1"] } }],
   teachers: [],

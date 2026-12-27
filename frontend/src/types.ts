@@ -34,8 +34,6 @@ export interface Level {
   name: string;
   mode: Mode;
   sportIds: string[];
-  /** classes du niveau qui ont EPS en même temps */
-  groups: number;
   /** rythme : une liste par semaine du cycle (1 à 4), durées des séances en minutes */
   cycle: number[][];
   /** une activité différente à chaque séance de la semaine */
@@ -86,7 +84,12 @@ export interface Place {
   name: string;
   color: string;
   outdoor: boolean;
+  /** classes accueillies en même temps, en général */
   capacity: number;
+  /** case de la grille -> autre nombre de classes à cette heure-là */
+  capacities?: Record<string, number>;
+  /** sport -> nombre de classes quand elles font ce sport ici (absent = comme le lieu) */
+  sportCapacity?: Record<string, number>;
   availability: Record<string, Segment[]>;
   /** qui est dans ce lieu, jour par jour */
   teachersByDay?: DayTeachersMap;
@@ -95,13 +98,10 @@ export interface Place {
 export interface Settings {
   winterSegments: Segment[];
   winterRule: "soft" | "hard" | "off";
-  maxWinterViolations: number;
   priorityRequired: boolean;
   barretteMinGroups: number;
   allowRepeat: boolean;
   sameDayAllowed: boolean;
-  separatePlacesRule: "soft" | "hard" | "off";
-  maxSeparateViolations: number;
   maxSolutions: number;
   timeLimit: number;
 }
@@ -139,7 +139,6 @@ export interface Workspace {
 
 export interface Placement {
   placeId: string;
-  groups: number;
   teacherIds?: string[];
 }
 

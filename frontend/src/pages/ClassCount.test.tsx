@@ -5,6 +5,7 @@ import { nextClassName, useStore } from "../store";
 import { fixedWs, readyWs, renderAt, setWs } from "../test/utils";
 import { ClassesPage } from "./Classes";
 import { PlacesPage } from "./Places";
+import { SportsPage } from "./Sports";
 import { PlanningPage } from "./Planning";
 
 const ws = () => useStore.getState().ws;
@@ -17,10 +18,12 @@ describe("nombre de classes par niveau", () => {
     const u = userEvent.setup();
     const col = within(document.getElementById("col-l6")!);
     const total = within(col.getAllByTitle("Toutes les classes du niveau dans l'établissement").at(-1)!);
-    expect(col.getByText(/^2 classe\(s\), 2 à la fois : 1 horaire/)).toBeInTheDocument();
+    // le nombre de classes en même temps se règle dans Lieux, pas ici
+    expect(col.queryByText("Classes en même temps")).toBeNull();
+    expect(col.getByText(/allez dans Lieux/)).toBeInTheDocument();
+    await u.click(total.getByLabelText("Plus"));
     await u.click(total.getByLabelText("Plus"));
     expect(names()).toEqual(["6eA", "6eB", "6eC"]);
-    expect(col.getByText(/^3 classe\(s\), 2 à la fois : 2 horaire/)).toBeInTheDocument();
     const field = col.getByLabelText("Nom de la classe 6eC");
     fireEvent.change(field, { target: { value: " 603 " } });
     fireEvent.blur(field);
@@ -32,7 +35,6 @@ describe("nombre de classes par niveau", () => {
     await u.click(total.getByLabelText("Moins"));
     await u.click(total.getByLabelText("Moins"));
     expect(names()).toEqual(["6eA"]);
-    expect(ws().levels[0].groups).toBe(1); // jamais plus de classes ensemble que de classes
   });
   it("ne retire jamais une classe qui a des cours", () => {
     setWs(fixedWs());
@@ -46,6 +48,55 @@ describe("nombre de classes par niveau", () => {
     expect(nextClassName("6e", ["6EA"])).toBe("6eB");
     expect(nextClassName("Terminale", [])).toBe("Terminale A");
     expect(nextClassName("L1", Array.from({ length: 26 }, (_, i) => `L1${String.fromCharCode(65 + i)}`))).toBe("L127");
+  });
+});
+
+describe("classes en même temps : selon le lieu, l'heure et le sport", () => {
+  const p1 = () => ws().places[0];
+  const box = (id: string) => screen.getByTestId(`avail-p1-${id}`);
+  it("peint un nombre de classes sur les heures", async () => {
+    setWs(readyWs()); // stade : 2 classes, libre le lundi
+    renderAt(<PlacesPage />, "/lieux");
+    const u = userEvent.setup();
+    expect(box("0-0")).toHaveTextContent(/^Année$/);
+    await u.click(screen.getByText("Combien de classes ?"));
+    expect(box("0-0")).toHaveTextContent(/^2$/);
+    expect(box("1-0")).toBeEmptyDOMElement();
+    // 1 classe le lundi ; 1 aussi le mardi, qui s'ouvre
+    fireEvent.pointerDown(box("0-0").parentElement!);
+    fireEvent.pointerEnter(box("1-0").parentElement!);
+    fireEvent.pointerUp(window);
+    expect(p1().capacities).toEqual({ "0-0": 1, "1-0": 1 });
+    expect(p1().availability["1-0"]).toHaveLength(4);
+    // revenir au nombre habituel enlève l'exception
+    await u.click(screen.getByRole("radio", { name: "2" }));
+    fireEvent.pointerDown(box("1-0").parentElement!);
+    expect(p1().capacities).toEqual({ "0-0": 1 });
+    await u.click(screen.getByRole("button", { name: "Quand est-il libre ?" }));
+    expect(box("0-0")).toHaveTextContent("Année×1");
+    expect(box("1-0")).toHaveTextContent("Année×2");
+  });
+  it("limite un sport dans un lieu, et l'affiche dans Sports", async () => {
+    setWs(readyWs());
+    const { unmount } = renderAt(<PlacesPage />, "/lieux");
+    const u = userEvent.setup();
+    const foot = () => within(screen.getByTitle("Classes à la fois quand elles font : Foot"));
+    expect(foot().getByLabelText("Plus")).toBeDisabled();
+    await u.click(foot().getByLabelText("Moins"));
+    expect(p1().sportCapacity).toEqual({ s1: 1 });
+    unmount();
+    const sports = renderAt(<SportsPage />, "/sports");
+    expect(screen.getByText("1 classe(s) à la fois")).toBeInTheDocument();
+    sports.unmount();
+    renderAt(<PlacesPage />, "/lieux");
+    await u.click(foot().getByLabelText("Plus"));
+    expect(p1().sportCapacity).toEqual({});
+    // un lieu à une classe n'a rien à préciser par sport
+    useStore.getState().updatePlace("p1", { capacity: 1, sportCapacity: { s1: 1 } });
+    await screen.findByText("En général");
+    expect(screen.queryByText("Pour : Foot")).toBeNull();
+    useStore.getState().removeSport("s1");
+    expect(p1().sportCapacity).toEqual({});
   });
 });
 

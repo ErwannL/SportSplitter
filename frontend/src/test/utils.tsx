@@ -45,8 +45,8 @@ export const readyWs = (): Workspace => ({
     fileName: "edt.xlsx",
   },
   levels: [
-    { id: "l6", name: "6e", mode: "trimestre", sportIds: ["s1"], groups: 2, cycle: [[120]], perSession: false },
-    { id: "l5", name: "5e", mode: "semestre", sportIds: ["s1"], groups: 1, cycle: [[60], [120]], perSession: false },
+    { id: "l6", name: "6e", mode: "trimestre", sportIds: ["s1"], cycle: [[120]], perSession: false },
+    { id: "l5", name: "5e", mode: "semestre", sportIds: ["s1"], cycle: [[60], [120]], perSession: false },
   ],
   sports: [{ id: "s1", name: "Foot", priority: true, barrette: false, placeIds: ["p1"] }],
   places: [

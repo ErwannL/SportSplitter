@@ -5,7 +5,7 @@ import { Button, PageHeader, Segmented } from "../components/ui";
 import { segmentKey } from "../lib/i18n";
 import { SEGMENTS } from "../lib/periods";
 import { canEditRules, usePrefs, useT } from "../prefs";
-import { defaultSettings, useStore } from "../store";
+import { defaultSettings, useStore, MAX_SOLUTIONS } from "../store";
 import type { Settings } from "../types";
 
 function Card({ title, icon, children }: { title: string; icon: ReactNode; children: ReactNode }) {
@@ -107,11 +107,6 @@ export function AdminPage() {
               ]}
             />
           </div>
-          {settings.winterRule === "soft" && (
-            <Field label={t("admin.maxWinter")}>
-              <NumberInput value={settings.maxWinterViolations} min={0} max={50} disabled={!editable} onChange={(maxWinterViolations) => set({ maxWinterViolations })} />
-            </Field>
-          )}
           <div>
             <div className="mb-2 text-sm font-medium text-slate-700">{t("admin.winterSegments")}</div>
             <div className="flex flex-wrap gap-2">
@@ -140,29 +135,12 @@ export function AdminPage() {
           <Field label={t("admin.priorityRequired")} hint={t("admin.priorityRequiredHint")}>
             <Switch label={t("admin.priorityRequired")} checked={settings.priorityRequired} disabled={!editable} onChange={(priorityRequired) => set({ priorityRequired })} />
           </Field>
-          <Field label={t("admin.allowRepeat")}>
+          <Field label={t("admin.allowRepeat")} hint={t("admin.allowRepeatHint")}>
             <Switch label={t("admin.allowRepeat")} checked={settings.allowRepeat} disabled={!editable} onChange={(allowRepeat) => set({ allowRepeat })} />
           </Field>
           <Field label={t("admin.sameDay")} hint={t("admin.sameDayHint")}>
             <Switch label={t("admin.sameDay")} checked={settings.sameDayAllowed} disabled={!editable} onChange={(sameDayAllowed) => set({ sameDayAllowed })} />
           </Field>
-          <div>
-            <div className="mb-2 text-sm font-medium text-slate-700">{t("admin.separate")}</div>
-            <Segmented
-              value={settings.separatePlacesRule}
-              onChange={(separatePlacesRule) => set({ separatePlacesRule })}
-              options={[
-                { value: "hard", label: t("admin.separate.hard") },
-                { value: "soft", label: t("admin.separate.soft") },
-                { value: "off", label: t("admin.separate.off") },
-              ]}
-            />
-          </div>
-          {settings.separatePlacesRule === "soft" && (
-            <Field label={t("admin.maxSeparate")}>
-              <NumberInput value={settings.maxSeparateViolations} min={0} max={50} disabled={!editable} onChange={(maxSeparateViolations) => set({ maxSeparateViolations })} />
-            </Field>
-          )}
           <Field label={t("admin.barretteMin")}>
             <NumberInput value={settings.barretteMinGroups} min={2} max={10} disabled={!editable} onChange={(barretteMinGroups) => set({ barretteMinGroups })} />
           </Field>
@@ -170,7 +148,7 @@ export function AdminPage() {
 
         <Card title={t("admin.search")} icon={<RotateCcw size={18} />}>
           <Field label={t("admin.maxSolutions")}>
-            <NumberInput value={settings.maxSolutions} min={1} max={5000} disabled={!editable} onChange={(maxSolutions) => set({ maxSolutions })} />
+            <NumberInput value={settings.maxSolutions} min={1} max={MAX_SOLUTIONS} disabled={!editable} onChange={(maxSolutions) => set({ maxSolutions })} />
           </Field>
           <Field label={t("admin.timeLimit")}>
             <NumberInput value={settings.timeLimit} min={1} max={600} disabled={!editable} onChange={(timeLimit) => set({ timeLimit })} />

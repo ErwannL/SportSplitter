@@ -1,5 +1,7 @@
-import type { Cell, TimeRow, Workspace } from "../types";
+import type { Cell, Place, TimeRow, Timetable, Workspace } from "../types";
+import { capacityAt } from "./capacity";
 import { fmtClock, toMinutes } from "./teachers";
+import { norm } from "./text";
 
 export type Step = "15" | "30" | "60";
 export const STEPS: Step[] = ["15", "30", "60"];
@@ -50,7 +52,7 @@ export function regrid(ws: Workspace, step: Step): Workspace {
     JSON.stringify(
       tt.days.map((_, d) => {
         const c = cellAt.get(`${d}-${from}`);
-        return c && [c.closed, ...ws.places.map((p) => p.availability[`${c.day}-${c.row}`] ?? [])];
+        return c && [c.closed, ...ws.places.map((p) => [p.availability[`${c.day}-${c.row}`] ?? [], capacityAt(p, `${c.day}-${c.row}`)])];
       }),
     );
   const rows: Piece[] = [];
@@ -80,9 +82,36 @@ export function regrid(ws: Workspace, step: Step): Workspace {
       cells,
       rows: rows.map(({ start, end }) => ({ label: `${fmtClock(start)} – ${fmtClock(end)}`, start: fmtClock(start), end: fmtClock(end), minutes: end - start })),
     },
-    places: ws.places.map((p) => ({
-      ...p,
-      availability: Object.fromEntries([...origin].flatMap(([id, old]) => (p.availability[old]?.length ? [[id, p.availability[old]]] : []))),
-    })),
+    places: movePlaces(ws.places, origin),
   };
+}
+
+/** Réécrit ce qui dépend des cases (disponibilités, nombre de classes) : nouvelle case -> ancienne case. */
+function movePlaces(places: Place[], origin: Map<string, string>): Place[] {
+  const move = <T>(from: Record<string, T> = {}) => Object.fromEntries([...origin].flatMap(([id, old]) => (old in from ? [[id, from[old]]] : [])));
+  return places.map((p) => ({ ...p, availability: move(p.availability), capacities: move(p.capacities) }));
+}
+
+/** Ces deux grilles ont-elles les mêmes heures, et les mêmes jours au début ? Alors rien ne se décale. */
+function aligned(a: Timetable, b: Timetable): boolean {
+  const hours = (tt: Timetable) => JSON.stringify(tt.rows.map((r) => [r.start, r.end]));
+  const days = Math.min(a.days.length, b.days.length);
+  const cells = (tt: Timetable) => JSON.stringify(tt.cells.filter((c) => c.day < days).map((c) => `${c.day}-${c.row}`).sort());
+  return hours(a) === hours(b) && cells(a) === cells(b) && a.days.slice(0, days).every((d, i) => norm(d) === norm(b.days[i]));
+}
+
+/** Change de grille : les disponibilités suivent le jour et l'heure, pas la position de la case. */
+export function replaceGrid(ws: Workspace, tt: Timetable | null): Workspace {
+  const old = ws.timetable;
+  if (!old || !tt || aligned(old, tt)) return { ...ws, timetable: tt };
+  const origin = new Map<string, string>();
+  for (const c of tt.cells) {
+    const start = toMinutes(tt.rows[c.row].start);
+    const from = old.cells.find((o) => {
+      const [a, b] = [toMinutes(old.rows[o.row].start), toMinutes(old.rows[o.row + o.rowSpan - 1].end)];
+      return norm(old.days[o.day]) === norm(tt.days[c.day]) && start !== null && a !== null && b !== null && a <= start && start < b;
+    });
+    if (from) origin.set(`${c.day}-${c.row}`, `${from.day}-${from.row}`);
+  }
+  return { ...ws, timetable: tt, places: movePlaces(ws.places, origin) };
 }

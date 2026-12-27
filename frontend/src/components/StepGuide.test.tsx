@@ -26,7 +26,7 @@ describe("StepGuide", () => {
     const ws = readyWs();
     ws.levels = [];
     ws.places[0].availability = {};
-    ws.levels = [{ id: "x", name: "6e", mode: "trimestre", sportIds: [], groups: 1, cycle: [[60]], perSession: false }];
+    ws.levels = [{ id: "x", name: "6e", mode: "trimestre", sportIds: [], cycle: [[60]], perSession: false }];
     setWs({ ...ws });
     renderAt(<StepGuide />, "/");
     expect(next()).toHaveTextContent("Classes");

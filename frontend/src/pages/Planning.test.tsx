@@ -16,10 +16,10 @@ const solution = (index: number, weeks = 1): Solution => ({
   plan: { l6: { T1: ["s1"], T2: ["ghost"] }, l5: { S1: ["s1"] } },
   weeks,
   assignments: [
-    { ...A, slotId: "0-0", levelId: "l6", period: "T1", sportId: "s1", placements: [{ placeId: "p1", groups: 2 }], span: 2 },
-    { ...A, slotId: "0-0", levelId: "zz", period: "S1", sportId: "zz", placements: [{ placeId: "zz", groups: 1 }] },
-    { ...A, slotId: "1-0", levelId: "l5", period: "S1", sportId: "ghost", placements: [{ placeId: "zz", groups: 1 }], day: 1 },
-    { ...A, slotId: "1-0", levelId: "l5", period: "S1", sportId: "s1", placements: [{ placeId: "p1", groups: 1 }], day: 1, week: 1, minutes: 60 },
+    { ...A, slotId: "0-0", levelId: "l6", period: "T1", sportId: "s1", placements: [{ placeId: "p1" }], span: 2 },
+    { ...A, slotId: "0-0", levelId: "zz", period: "S1", sportId: "zz", placements: [{ placeId: "zz" }] },
+    { ...A, slotId: "1-0", levelId: "l5", period: "S1", sportId: "ghost", placements: [{ placeId: "zz" }], day: 1 },
+    { ...A, slotId: "1-0", levelId: "l5", period: "S1", sportId: "s1", placements: [{ placeId: "p1" }], day: 1, week: 1, minutes: 60 },
   ],
   violations: index === 0 ? [{ rule: "winter_outdoor", message: "m", params: { level: "6e", place: "Stade", period: "T2" } }] : [],
 });
@@ -156,7 +156,7 @@ describe("PlanningPage : configuration", () => {
             solutions: [],
             issues: [
               { severity: "warning", code: "x", message: "Avertissement serveur", target: "p1", targetType: "place" },
-              { severity: "error", code: "no_solution", message: "m", params: {} },
+              { severity: "error", code: "too_long", message: "m", params: {} },
               { severity: "warning", code: "y", message: "Autre avertissement" },
               { severity: "error", code: "level_blocked", message: "m", params: { level: "6e", count: 1 }, target: "l6", targetType: "level" },
             ],
@@ -165,7 +165,7 @@ describe("PlanningPage : configuration", () => {
       ),
     );
     const items = screen.getByText("Aucun planning possible").parentElement!.querySelectorAll("li");
-    expect(items[0]).toHaveTextContent("Aucune combinaison");
+    expect(items[0]).toHaveTextContent("Relancez");
     expect(items[3]).toHaveTextContent("Autre avertissement");
     await userEvent.click(screen.getByText("Avertissement serveur"));
     expect(screen.getByTestId("loc")).toHaveTextContent("/lieux?focus=p1");
@@ -250,7 +250,7 @@ describe("PlanningPage : avertissements du résultat", () => {
     renderAt(<PlanningPage />);
     expect(screen.getByText("1 avertissement(s) à vérifier")).toBeInTheDocument();
     expect(screen.getByText(/aucun de ses lieux n'accueille 2 classes/)).toBeInTheDocument();
-    expect(screen.getByText(/passez « Classes à la fois » à 2/)).toBeInTheDocument();
+    expect(screen.getByText(/passez « Classes en même temps » à 2/)).toBeInTheDocument();
   });
 });
 
@@ -258,7 +258,7 @@ describe("PlanningPage : problèmes gardés", () => {
   it("affiche les problèmes du dernier calcul marqués périmés", () => {
     setWs(readyWs());
     useStore.setState({
-      lastIssues: { stale: true, issues: [{ severity: "error", code: "no_solution", message: "m", targetType: "place" }] },
+      lastIssues: { stale: true, issues: [{ severity: "error", code: "too_long", message: "m", targetType: "place" }] },
     });
     renderAt(<PlanningPage />);
     expect(screen.getByText("Aucun planning possible")).toBeInTheDocument();
@@ -272,11 +272,11 @@ describe("slotContents", () => {
     const sol = solution(0, 2);
     const w0 = slotContents(ws, sol, "Q1", 0);
     expect(w0.get("0-0")).toEqual([
-      { level: "6e", sport: "Foot", place: "Stade", color: "#10b981", groups: 2, outdoor: true, first: true, time: "8h – ", teacher: "", day: 0, row: 0 },
+      { level: "6e", sport: "Foot", place: "Stade", color: "#10b981", outdoor: true, first: true, time: "8h – ", teacher: "", day: 0, row: 0 },
     ]);
     expect(w0.get("0-1")![0]).toMatchObject({ level: "6e", first: false, time: "8h – " });
     expect(w0.get("1-0")).toEqual([
-      { level: "5e", sport: "?", place: "?", color: "#94a3b8", groups: 1, outdoor: false, first: true, time: "8h – 10h", teacher: "", day: 1, row: 0 },
+      { level: "5e", sport: "?", place: "?", color: "#94a3b8", outdoor: false, first: true, time: "8h – 10h", teacher: "", day: 1, row: 0 },
     ]);
     expect(w0.get("1-0")).toHaveLength(1);
     const w1 = slotContents(ws, sol, "Q1", 1);
@@ -322,7 +322,7 @@ describe("PlanningPage : semaines et séances longues", () => {
 
 describe("PlanningPage : emplois du temps des profs", () => {
   const at = (classId: string, teacherIds: string[] | undefined, over = {}) => ({
-    ...A, slotId: "0-0", levelId: "l6", classId, period: "T1" as const, sportId: "s1", placements: [{ placeId: "p1", groups: 1, teacherIds }], ...over,
+    ...A, slotId: "0-0", levelId: "l6", classId, period: "T1" as const, sportId: "s1", placements: [{ placeId: "p1", teacherIds }], ...over,
   });
   const fixedSolution = (): Solution => ({
     index: 0,
@@ -373,14 +373,14 @@ describe("PlanningPage : emplois du temps des profs", () => {
     expect(screen.getByText("Période 4")).toBeInTheDocument();
     expect(screen.getByText("Foot + Foot")).toBeInTheDocument();
   });
-  it("trie les cours simultanés du même prof par classe et montre l'effectif", () => {
+  it("trie les cours simultanés du même prof par classe", () => {
     setWs(fixedWs());
     const sol = fixedSolution();
     sol.weeks = 1;
-    sol.assignments = [at("b", ["t1"]), at("a", ["t1"], { placements: [{ placeId: "p1", groups: 2, teacherIds: ["t1"] }] })];
+    sol.assignments = [at("b", ["t1"]), at("a", ["t1"], { placements: [{ placeId: "p1", teacherIds: ["t1"] }] })];
     expect(slotItems(fixedWs(), sol, "Q1", 0).map((x) => x.level)).toEqual(["6eA", "6eB"]);
     useStore.setState({ result: result({ solutions: [sol] }) });
     renderAt(<PlanningPage />);
-    expect(screen.getByText("6eA ×2")).toBeInTheDocument();
+    expect(screen.getAllByText("6eA").length).toBeGreaterThan(0);
   });
 });

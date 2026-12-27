@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 from .grid import fmt_time, lesson_rows
 from .messages import issue
 from .schemas import Issue, Workspace
@@ -56,9 +58,10 @@ def validate(ws: Workspace) -> list[Issue]:
         if not any(pl.availability.values()):
             issues.append(issue("place_never_available", severity="warning", target=pl.id, target_type="place",
                                 place=pl.name))
-        if pl.capacity >= MANY_CLASSES:
+        most = max([pl.capacity, *pl.capacities.values()])
+        if most >= MANY_CLASSES:
             issues.append(issue("capacity_high", severity="warning", target=pl.id, target_type="place",
-                                place=pl.name, count=pl.capacity))
+                                place=pl.name, count=most))
 
     seen: set[str] = set()
     for lv in ws.levels:
@@ -66,6 +69,9 @@ def validate(ws: Workspace) -> list[Issue]:
         if key in seen:
             issues.append(issue("duplicate_level", target=lv.id, target_type="level", level=lv.name))
         seen.add(key)
+    twice = [n for n, k in Counter(c.name.strip() for c in ws.classes).items() if k > 1]
+    if twice:
+        issues.append(issue("duplicate_class", severity="warning", target_type="level", classes=", ".join(twice)))
     return issues
 
 
@@ -90,6 +96,9 @@ def _teachers(ws: Workspace) -> list[Issue]:
     for c in ws.classes:
         if c.id in used and c.level_id not in levels:
             issues.append(issue("class_no_level", target_type="teacher", level=c.name))
+    idle = [c.name for c in ws.classes if c.id not in used and c.level_id in levels]
+    if idle:
+        issues.append(issue("class_no_lesson", severity="warning", target_type="teacher", classes=", ".join(idle)))
     for (cid, day, start, _), who in present.items():
         if len(who) > 1 and cid in names:
             issues.append(issue("teacher_overlap", severity="warning", target_type="teacher", level=names[cid],

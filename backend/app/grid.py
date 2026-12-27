@@ -103,6 +103,7 @@ def extend_grid(ws: Workspace, spans: set[tuple[int, int]], lessons: list[Lesson
         fresh = ["Q1", "Q2", "Q3", "Q4"] if always else []
         p.availability = {new: segs for new, src in moved.items()
                           if (segs := list(p.availability.get(src, []) if src else fresh))}
+        p.capacities = {new: p.capacities[src] for new, src in moved.items() if src in p.capacities}
     ws.timetable = Timetable(
         days=names, cells=cells, fileName=old.file_name if old else "",
         rows=[TimeRow(label=f"{fmt_time(a)} – {fmt_time(b)}", start=fmt_time(a), end=fmt_time(b), minutes=b - a)

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 from ortools.sat.python import cp_model
 
+from . import capacity
 from .grid import lesson_rows
 from .messages import issue, render
 from .schemas import (
@@ -40,7 +41,6 @@ from .schemas import (
 )
 from .teachers import can_teach
 
-MAX_VARIANTS = 30  # au-delà, les variantes n'apportent plus rien à l'utilisateur
 WEEKS = {"all": (0, 1), "A": (0,), "B": (1,)}
 
 
@@ -107,8 +107,8 @@ class _Fixed:
         self.z: dict[tuple[int, str, str, str], cp_model.IntVar] = {}
         self.miss: dict[tuple[int, str], cp_model.IntVar] = {}
         self.winter: dict[tuple[str, str], cp_model.IntVar] = {}
-        self.shared: list = []
-        self.repeats: list = []
+        self.again: list = []  # sports refaits alors que le niveau en a assez : ses autres lieux sont pleins
+        self.repeats: list = []  # répétitions inévitables : moins de sports que de périodes
         self.prio: list = []
         # at[cours, segment] -> [(sport, lieu, variable)]
         self.at: dict[tuple[int, str], list] = {}
@@ -139,7 +139,7 @@ class _Fixed:
                 continue
             if place.outdoor and self.ws.settings.winter_rule == "hard" and winter.intersection(segs):
                 continue
-            if self.sports[sid].barrette and place.capacity < self.ws.settings.barrette_min_groups:
+            if self.sports[sid].barrette and capacity.least(place, sid, q.slots) < self.ws.settings.barrette_min_groups:
                 continue
             if all(seg in place.availability.get(slot, []) for slot in q.slots for seg in segs):
                 out.append(place)
@@ -194,12 +194,12 @@ class _Fixed:
                     m.add_at_most_one(self.x[cls.id, p, k, s] for k in acts)
         for s in sports:
             used = sum(self.x[cls.id, p, k, s] for p in periods for k in acts)
-            if len(sports) >= needed:
+            if len(sports) >= needed and not cfg.allow_repeat:
                 m.add(used <= 1)
-            else:  # pas assez de sports : on en répète le moins possible
+            else:  # on en répète le moins possible
                 again = m.new_int_var(0, needed, "")
                 m.add(again >= used - 1)
-                self.repeats.append(again)
+                (self.again if len(sports) >= needed else self.repeats).append(again)
             if s in priority:
                 if cfg.priority_required:
                     m.add(used >= 1)
@@ -260,53 +260,33 @@ class _Fixed:
                 m.add(sum(same) >= need * z)
 
     def _capacity(self) -> None:
-        """Un lieu accueille au plus ``capacity`` cours à la fois (des classes réunies comptent pour un cours)."""
-        m, cfg = self.m, self.ws.settings
+        """Un lieu accueille plus ou moins de classes selon le sport et l'heure (voir ``capacity.py``). Des classes
+        réunies avec le même professeur comptent pour une seule."""
+        cells = capacity.slot_ids(self.ws)
         load: dict[tuple, dict[int, list]] = {}
-        level_load: dict[tuple, dict[int, list]] = {}
         for (qi, seg), terms in self.at.items():
             q = self.courses[qi]
             for s, pid, z in terms:
                 for week in q.weeks:
                     for r in q.rows:
-                        key = (pid, week, q.day, r, seg)
-                        load.setdefault(key, {}).setdefault(self.group[qi], []).append((qi, z))
-                        if not self.sports[s].barrette:
-                            level_load.setdefault((*key, q.level.id), {}).setdefault(self.group[qi], []).append((qi, z))
-
-        def heads(groups: dict[int, list]) -> list:
-            # classes réunies : comptées une fois (elles sont toujours ensemble)
-            return [z for terms in groups.values() for qi, z in terms if qi == min(i for i, _ in terms)]
-
+                        load.setdefault((pid, week, q.day, r, seg), {}).setdefault(self.group[qi], []).append((qi, s, z))
         done: set[tuple] = set()
-        for (pid, *_), groups in load.items():
-            zs = heads(groups)
-            cap = self.places[pid].capacity
-            sig = (cap, *sorted(z.index for z in zs))
-            if len(groups) > cap and sig not in done:
+        for (pid, _, day, r, _), groups in load.items():
+            place, slot = self.places[pid], cells[day, r]
+            size = capacity.whole(place, slot)
+            # classes réunies : comptées une fois (elles sont toujours ensemble)
+            parts = [(size // capacity.limit(place, s, slot), z) for terms in groups.values()
+                     for qi, s, z in terms if qi == min(i for i, _, _ in terms)]
+            sig = (size, *sorted((part, z.index) for part, z in parts))
+            if len(groups) > 1 and sig not in done:
                 done.add(sig)
-                m.add(sum(zs) <= cap)
-        if cfg.separate_places_rule == "off":
-            return
-        done.clear()
-        for (pid, *_), groups in level_load.items():
-            zs = heads(groups)
-            sig = tuple(sorted(z.index for z in zs))
-            if len(groups) < 2 or self.places[pid].capacity < 2 or sig in done:
-                continue
-            done.add(sig)
-            if cfg.separate_places_rule == "hard":
-                m.add(sum(zs) <= 1)
-            else:
-                extra = m.new_int_var(0, len(zs), "")
-                m.add(extra >= sum(zs) - 1)
-                self.shared.append(extra)
+                self.m.add(sum(part * z for part, z in parts) <= size)
 
     # ------------------------------------------------------------ objectif et lecture
 
     def costs(self) -> list:
         """Du plus grave au moins grave."""
-        return [sum(self.miss.values()), sum(self.winter.values()), sum(self.shared), -sum(self.prio),
+        return [sum(self.miss.values()), sum(self.again), sum(self.winter.values()), -sum(self.prio),
                 sum(self.repeats)]
 
     def extract(self, solver, index: int) -> Solution:
@@ -326,9 +306,9 @@ class _Fixed:
                         slotId=q.slots[0], levelId=q.level.id, classId=q.cls.id, session=q.k, week=week, day=q.day,
                         row=q.row, span=q.span, minutes=sum(rows[r].minutes for r in q.rows), period=p,
                         sportId=chosen[q.cls.id, p, q.act],
-                        placements=[Placement(placeId=where[qi, p], groups=1, teacherIds=[q.teacher.id])]))
+                        placements=[Placement(placeId=where[qi, p], teacherIds=[q.teacher.id])]))
         return Solution(index=index, plan=plan, weeks=self.weeks, assignments=self._merge(assignments),
-                        violations=self._violations(solver, assignments))
+                        violations=self._violations(solver, assignments, plan))
 
     @property
     def weeks(self) -> int:
@@ -338,7 +318,7 @@ class _Fixed:
         """Sans semaine A/B, une seule semaine suffit."""
         return assignments if self.weeks == 2 else [a for a in assignments if a.week == 0]
 
-    def _violations(self, solver, assignments: list[Assignment]) -> list[Violation]:
+    def _violations(self, solver, assignments: list[Assignment], plan: dict) -> list[Violation]:
         out = []
         names = {c.id: c.name for c in self.ws.classes}
         for (cid, p), v in self.winter.items():
@@ -348,20 +328,14 @@ class _Fixed:
                 params = {"level": names[cid], "place": ", ".join(self.places[x].name for x in pids), "period": p}
                 out.append(Violation(rule="winter_outdoor", period=p, placeId=pids[0], params=params,
                                      message=render("winter_outdoor", params)))
-        if any(solver.value(v) for v in self.shared):
-            groups: dict[tuple, set[str]] = {}
-            for a in assignments:
-                if not self.sports[a.sport_id].barrette:
-                    for r in range(a.row, a.row + a.span):
-                        for seg in PERIODS[a.period]:
-                            groups.setdefault((a.level_id, a.placements[0].place_id, a.week, a.day, r, seg),
-                                              set()).add(a.placements[0].teacher_ids[0])
-            levels = {lv.id: lv.name for lv in self.ws.levels}
-            pairs = dict.fromkeys((lid, pid) for (lid, pid, *_), who in groups.items() if len(who) > 1)
-            for lid, pid in pairs:
-                params = {"level": levels[lid], "place": self.places[pid].name}
-                out.append(Violation(rule="same_level_place", levelId=lid, placeId=pid, params=params,
-                                     message=render("same_level_place", params)))
+        if any(solver.value(v) for v in self.again):
+            for cid, by_period in plan.items():
+                chosen = [s for sids in by_period.values() for s in sids]
+                offered = {s for c, _, _, s in self.x if c == cid}
+                for sid in dict.fromkeys(chosen) if len(offered) >= len(chosen) else ():
+                    if chosen.count(sid) > 1:
+                        params = {"level": names[cid], "sport": self.sports[sid].name}
+                        out.append(Violation(rule="sport_again", params=params, message=render("sport_again", params)))
         return out
 
 
@@ -405,11 +379,12 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
     cfg = ws.settings
     # poids : une règle ne cède jamais au profit d'une règle moins importante
     costs = model.costs()
-    weights = [10**12, 10**8, 10**5, 10**3, 1]
+    weights = [10**12, 10**9, 10**6, 10**3, 1]
     model.m.minimize(sum(w * c for w, c in zip(weights, costs, strict=True)))
     solver = _solver(cfg.time_limit)
     if solver.solve(model.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return SolveResult(status="infeasible", issues=issues + [issue("no_solution", target_type="place")])
+        # chaque cours peut rester sans lieu (``miss``) : ce modèle n'échoue que faute de temps
+        return SolveResult(status="infeasible", issues=issues + [issue("too_long", target_type="place")])
     blocked = _blocked(model, solver)
     if blocked:
         if cfg.priority_required and _fits_without_priority(ws):
@@ -425,7 +400,7 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
     rng = random.Random(1)
     seen = {_key(solutions[0])}
     deadline, repeats = time.monotonic() + cfg.time_limit, 0
-    wanted = min(cfg.max_solutions, MAX_VARIANTS)
+    wanted = cfg.max_solutions
     while len(solutions) < wanted and repeats < 5 and time.monotonic() < deadline:
         model.m.minimize(sum(rng.randint(0, 20) * v for v in [*model.x.values(), *model.z.values()]))
         solver = _solver(min(1.0, deadline - time.monotonic()), len(solutions))

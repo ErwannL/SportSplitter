@@ -56,7 +56,7 @@ describe("PlacesPage", () => {
     await u.click(gym.getByLabelText("Couleur automatique"));
     expect(place("p2").color).not.toBe("#123456");
 
-    await u.click(gym.getByLabelText("Moins"));
+    expect(gym.getByLabelText("Moins")).toBeDisabled();
     expect(place("p2").capacity).toBe(1);
     await u.click(gym.getByLabelText("Plus"));
     expect(place("p2").capacity).toBe(2);
@@ -117,7 +117,7 @@ describe("PlacesPage : profs attribués", () => {
     await u.click(screen.getByRole("radio", { name: "T2" }));
     expect(screen.getByText(/2e trimestre : Déc – Mars/)).toBeInTheDocument();
     expect(screen.queryByText(/Comptez les classes/)).toBeNull();
-    await u.click(screen.getByLabelText("Plus"));
+    await u.click(screen.getAllByLabelText("Plus")[0]);
     expect(screen.getByText(/10 classes en même temps \? Comptez les classes/)).toBeInTheDocument();
   });
 });
