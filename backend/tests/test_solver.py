@@ -51,7 +51,7 @@ def test_solver_places_session_on_exact_run():
         for a in sol.assignments:
             assert (a.day, a.span, a.minutes) == (1, 2, 120)
             assert a.slot_id == f"1-{a.row}"
-    assert {a.row for s in res.solutions for a in s.assignments} == {0, 1}
+    assert {a.row for s in res.solutions for a in s.assignments} == {0}  # partir à la 2e heure n'apporterait rien
 
 
 # --------------------------------------------------------------- week structure

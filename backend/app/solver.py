@@ -36,6 +36,7 @@ from .schemas import (
     MODE_PERIODS,
     PERIODS,
     Assignment,
+    Cell,
     Issue,
     Level,
     Placement,
@@ -93,14 +94,49 @@ def candidates(ws: Workspace, minutes: int) -> list[Candidate]:
     return out
 
 
+def _packed(ws: Workspace, by_length: dict[int, list[Candidate]]) -> dict[int, list[Candidate]]:
+    """Ne garde que les horaires « tassés » : ceux qui commencent quand une plage ou un lieu s'ouvre, ou juste après
+    une autre séance. Tout planning peut s'y ramener en avançant ses séances : on ne perd aucune solution, et le
+    calcul est bien plus court. (Remplissage par le bas : la même chose à l'envers, avec les fins.)"""
+    tt = ws.timetable
+    late = ws.preferences.fill_vertical == "bottom"
+
+    def edge(c) -> tuple[int, int]:
+        """Bord d'où l'on pousse : début (ou fin) de la cellule ou de la séance."""
+        return c.day, c.row + (c.row_span if isinstance(c, Cell) else c.span) * late
+
+    def far(c: Candidate) -> tuple[int, int]:
+        return c.day, c.row + c.span * (not late)
+
+    cells = {edge(c): c for c in tt.cells if not c.closed}  # type: ignore[union-attr]
+    follows = {(c.day, c.row + c.row_span * (not late)): c for c in cells.values()}
+
+    def opens(key: tuple[int, int], c: Cell) -> bool:
+        before = follows.get(key)
+        return before is None or any(set(p.availability.get(c.slot_id, [])) - set(p.availability.get(before.slot_id, []))
+                                     for p in ws.places)
+
+    todo = [key for key, c in cells.items() if opens(key, c)]
+    starts = set(todo)
+    from_edge: dict[tuple[int, int], list[Candidate]] = {}
+    for found in by_length.values():
+        for c in found:
+            from_edge.setdefault(edge(c), []).append(c)
+    while todo:
+        for c in from_edge.get(todo.pop(), []):
+            if far(c) not in starts:
+                starts.add(far(c))
+                todo.append(far(c))
+    return {length: [c for c in found if edge(c) in starts] for length, found in by_length.items()}
+
+
 def sessions(ws: Workspace) -> list[Session]:
-    cache: dict[int, list[Candidate]] = {}
+    lengths = {minutes for lv in ws.levels for week in lv.cycle for minutes in week}
+    cache = _packed(ws, {minutes: candidates(ws, minutes) for minutes in lengths})
     out = []
     for lv in ws.levels:
         for w, week in enumerate(lv.cycle):
             for k, minutes in enumerate(week):
-                if minutes not in cache:
-                    cache[minutes] = candidates(ws, minutes)
                 out.append(Session(lv, w, k, minutes, cache[minutes]))
     return out
 
@@ -655,6 +691,10 @@ def solve(ws: Workspace) -> SolveResult:
 
     solutions, truncated = _variants(model, solver)
     assign_all(ws, solutions, cfg.time_limit / 4)
+    staffed = [s for s in solutions if all(v.rule != "no_teacher" for v in s.violations)]
+    solutions = staffed or solutions  # une variante où il manque un professeur ne sert que s'il n'y a pas mieux
+    for i, sol in enumerate(solutions):
+        sol.index = i
     join(units, solutions)
     issues = issues + diag  # avertissements : sports ignorés car impossibles, etc.
     if winter or sep:

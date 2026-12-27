@@ -10,7 +10,7 @@ from app import solver as solver_mod
 from app.excel_io import export_solutions, parse_timetable, template_workbook
 from app.schemas import Lesson, SchoolClass, Teacher, Workspace
 from app.solver import solve
-from app.teachers import allowed_teachers
+from app.teachers import allowed_teachers, assign_all
 from app.validation import validate
 
 from .factories import grid, level, place, slots, sport, workspace
@@ -241,3 +241,26 @@ def test_running_out_of_time_is_not_called_impossible(monkeypatch):
     monkeypatch.setattr(solver_mod, "_optimum", lambda *_: None)
     found = codes(solve(school(2)).issues)
     assert "too_long" in found and "no_solution" not in found
+
+
+def test_sessions_start_when_something_opens_or_after_another_session():
+    ws = school(1, days=1, minutes=[30] * 8, places=[place("gym", [f"0-{r}" for r in range(8)]),
+                                                     place("stade", ["0-3", "0-4", "0-5"])])
+    starts = lambda: sorted({c.row for q in solver_mod.sessions(ws) for c in q.candidates})
+    assert starts() == [0, 2, 3, 4, 5, 6]  # 8h, 9h, 10h, 11h, et à partir de 9h30 (ouverture du stade)
+    ws.preferences.fill_vertical = "bottom"
+    assert starts() == [0, 2, 4, 6]  # dernière heure d'abord ; le stade ferme à 11h, une heure pleine
+
+
+def test_teachers_are_assigned_even_without_calculation_time(monkeypatch):
+    ws = school(4, teachers=2, maxSolutions=1)
+    ws.sports[0].teachers_by_day = {"Lundi": ["t1"]}
+    ws.preferences.fill_vertical = "none"
+    sol = solve(ws).solutions[0]
+    for a in sol.assignments:
+        a.placements[0].teacher_ids = []
+    sol.violations = []
+    monkeypatch.setattr(cp_model.CpSolver, "solve", lambda *_: cp_model.UNKNOWN)
+    assign_all(ws, [sol])
+    check(ws, sol)
+    assert not sol.violations and all(a.placements[0].teacher_ids for a in sol.assignments)

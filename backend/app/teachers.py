@@ -60,6 +60,7 @@ def _assign(ws: Workspace, sol: Solution, limit: float) -> dict[tuple[int, int],
     weeks = lcm(*cycles.values())
     take: dict[tuple[int, int, str], cp_model.IntVar] = {}
     busy: dict[tuple, list] = {}
+    when: dict[tuple[int, int, str], list[tuple]] = {}
     follows: dict[tuple[str, str], cp_model.IntVar] = {}
     hours: dict[str, list] = {t.id: [] for t in ws.teachers}
     missing = []
@@ -72,10 +73,10 @@ def _assign(ws: Workspace, sol: Solution, limit: float) -> dict[tuple[int, int],
                 pair = follows.setdefault((a.level_id, tid), m.new_bool_var(""))
                 m.add_implication(v, pair)
                 hours[tid].append(a.minutes * len(PERIODS[a.period]) * v)
-                for real in range(a.week, weeks, cycles[a.level_id]):
-                    for r in range(a.row, a.row + a.span):
-                        for seg in PERIODS[a.period]:
-                            busy.setdefault((tid, real, a.day, r, seg), []).append(v)
+                when[ai, pi, tid] = [(tid, real, a.day, r, seg) for real in range(a.week, weeks, cycles[a.level_id])
+                                     for r in range(a.row, a.row + a.span) for seg in PERIODS[a.period]]
+                for key in when[ai, pi, tid]:
+                    busy.setdefault(key, []).append(v)
             gap = m.new_int_var(0, pl.groups, "")
             m.add(sum(chosen) + gap == pl.groups)
             missing.append(gap)
@@ -85,14 +86,37 @@ def _assign(ws: Workspace, sol: Solution, limit: float) -> dict[tuple[int, int],
     for terms in hours.values():
         m.add(sum(terms) <= top)
     m.minimize(10**9 * sum(missing) + 10**7 * sum(follows.values()) + top)
+    first = _first_try(sol, when)
+    for key, v in take.items():
+        m.add_hint(v, key in first)
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = limit
-    solver.solve(m)
+    if solver.solve(m) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        first = {key for key, v in take.items() if solver.value(v)}
     out: dict[tuple[int, int], list[str]] = {}
-    for (ai, pi, tid), v in take.items():
-        if solver.value(v):
-            out.setdefault((ai, pi), []).append(tid)
+    for ai, pi, tid in sorted(first):
+        out.setdefault((ai, pi), []).append(tid)
     return out
+
+
+def _first_try(sol: Solution, when: dict[tuple[int, int, str], list[tuple]]) -> set[tuple[int, int, str]]:
+    """Affectation simple, point de départ du calcul : d'abord les cours qui ont le moins de professeurs possibles,
+    puis un professeur que le niveau connaît déjà."""
+    options: dict[tuple[int, int], list[str]] = {}
+    for ai, pi, tid in when:
+        options.setdefault((ai, pi), []).append(tid)
+    taken: set[tuple] = set()
+    known: set[tuple[str, str]] = set()
+    chosen: set[tuple[int, int, str]] = set()
+    for (ai, pi), who in sorted(options.items(), key=lambda kv: (len(kv[1]), sol.assignments[kv[0][0]].day, kv[0])):
+        level = sol.assignments[ai].level_id
+        free = [tid for tid in who if taken.isdisjoint(when[ai, pi, tid])]
+        free.sort(key=lambda tid: (level, tid) not in known)
+        for tid in free[:sol.assignments[ai].placements[pi].groups]:
+            chosen.add((ai, pi, tid))
+            known.add((level, tid))
+            taken.update(when[ai, pi, tid])
+    return chosen
 
 
 def _apply(ws: Workspace, sol: Solution, chosen: dict[tuple[int, int], list[str]]) -> None:
