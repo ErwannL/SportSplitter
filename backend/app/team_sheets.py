@@ -116,6 +116,11 @@ def _blocks(sheet, top: int) -> dict[int, TimeRow]:
     return out
 
 
+def _below(sheet, r: int, c: int) -> str:
+    """Premier texte sous cette case."""
+    return next((t for y in range(r + 1, sheet.max_row + 1) if (t := _text(sheet, y, c))), "")
+
+
 def _columns(sheet, header: int, is_class: Callable[[str], bool]) -> Team | None:
     days = _days(sheet, header)
     wide = {m.min_col: m.max_col for m in sheet.merged_cells.ranges if m.min_row == header}
@@ -138,9 +143,11 @@ def _columns(sheet, header: int, is_class: Callable[[str], bool]) -> Team | None
         words = {c: t for c, t in row.items() if not is_class(t)}
         # ligne de noms : la première sous les jours, puis toute ligne où revient un de ces noms
         if words and (not known and not lessons or any(plain(t) in known for t in words.values())):
-            for c, t in words.items():
-                names[c] = known.setdefault(plain(t), " ".join(t.split()))
-            words = {}
+            # un texte nouveau sans classe dessous (« Compétitions UNSS ») n'est pas un professeur
+            others = {c: t for c, t in words.items() if known and plain(t) not in known and not is_class(_below(sheet, r, c))}
+            for c in words.keys() - others.keys():
+                names[c] = known.setdefault(plain(words[c]), " ".join(words[c].split()))
+            words = others
         slot = blocks.get(r)
         timed = slot is not None and slot.minutes > 0
         for c, day in day_of.items():

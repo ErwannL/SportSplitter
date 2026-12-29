@@ -580,7 +580,7 @@ def team_columns(sh):
     grid = {"A1": "HEURES", "B1": "LUNDI", "D1": "MARDI", "A3": "8h\n\n10h", "A6": "10h\n\n12h", "A10": "13h45\n\n15h15\n15h45",
             "B2": "ALICE", "C2": "BOB", "D2": "ALICE", "E2": "CHLOE", "B3": "6B", "C3": "5F/5E", "D3": "/3C", "E3": "6E",
             "B6": "ALICE", "C6": "BOB", "E6": "BOB", "B7": "3A/3E", "C7": "4D/", "E7": "5A\n5B",
-            "C8": "Pause\nmidi", "B9": "6A", "B10": "CHLOE", "D10": "ALICE", "B11": "6A", "D11": "4A, 4B",
+            "C8": "Pause\nmidi", "B9": "6A", "B10": "CHLOE", "E10": "COMPETITIONS\nUNSS", "D10": "ALICE", "B11": "6A", "D11": "4A, 4B",
             "C12": "UNSS", "A13": "16H45", "C13": "ATELIER", "B14": "5C", "C16": "3E= SECTION ATHLE"}
     for cell, value in grid.items():
         sh[cell] = value
@@ -601,7 +601,7 @@ def test_one_column_per_teacher_in_each_day():
     assert [r.label for r in out.workspace.timetable.rows] == ["8h – 10h", "10h – 12h", "13h45 – 15h45"]
     # rien n'est perdu en silence : une classe sans heure est signalée comme les autres textes
     assert [(x.day, x.time, x.text) for x in out.ignored] == [
-        ("LUNDI", "10h", "Pause midi"), ("LUNDI", "", "6A"), ("LUNDI", "13h45", "UNSS"), ("LUNDI", "16H45", "ATELIER"),
+        ("LUNDI", "10h", "Pause midi"), ("LUNDI", "", "6A"), ("MARDI", "13h45", "COMPETITIONS UNSS"), ("LUNDI", "13h45", "UNSS"), ("LUNDI", "16H45", "ATELIER"),
         ("LUNDI", "16H45", "5C"), ("LUNDI", "", "3E= SECTION ATHLE")]
 
 
