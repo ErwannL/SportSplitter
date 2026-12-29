@@ -42,6 +42,43 @@ describe("ui", () => {
     fireEvent.keyDown(input, { key: "a" });
     expect(onChange).toHaveBeenCalledTimes(1);
   });
+  it("InlineEdit : Échap annule, un nom déjà pris est refusé avec un message", async () => {
+    const onChange = vi.fn();
+    const onDone = vi.fn();
+    render(<InlineEdit value="Gym" taken={["Stade"]} onChange={onChange} onDone={onDone} editing />);
+    const input = screen.getByLabelText("Nom : Gym");
+    expect(input).toHaveFocus();
+    await userEvent.keyboard("Autre{Escape}");
+    expect(input).toHaveValue("Gym");
+    expect(onDone).toHaveBeenCalledTimes(1);
+    await userEvent.clear(input);
+    await userEvent.type(input, "stade{Enter}");
+    expect(screen.getByRole("alert")).toHaveTextContent("« stade » existe déjà.");
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    await userEvent.type(input, "nase{Enter}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onChange).toHaveBeenCalledWith("Gymnase");
+  });
+  it("Chip : renommer sur place", async () => {
+    const onRename = vi.fn();
+    render(<Chip label="Gym" onRename={onRename} />);
+    await userEvent.click(screen.getByLabelText("Renommer Gym"));
+    await userEvent.keyboard("Dojo{Enter}");
+    expect(onRename).toHaveBeenCalledWith("Dojo");
+    expect(screen.getByLabelText("Renommer Gym")).toBeInTheDocument();
+  });
+  it("Column : le crayon met le nom en saisie, une nouvelle colonne l'est tout de suite", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const rename = vi.fn();
+    renderAt(<Column id="a" title="A" onRename={rename} onDelete={() => {}}>x</Column>);
+    await userEvent.click(screen.getByLabelText("Renommer"));
+    await userEvent.keyboard("B{Enter}");
+    expect(rename).toHaveBeenCalledWith("B");
+    renderAt(<Column id="z" title="Z" fresh onRename={rename} onDelete={() => {}}>x</Column>);
+    expect(screen.getByLabelText("Nom : Z")).toHaveFocus();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
   it("Chip sans couleur ni suppression, PageHeader minimal, AddColumn", async () => {
     const add = vi.fn();
     renderAt(
@@ -93,24 +130,17 @@ describe("ui", () => {
     expect(screen.queryByText("Hand")).toBeNull();
     await u.click(screen.getByText("Foot"));
     expect(onPick).toHaveBeenCalledWith("1");
-
-    await u.click(screen.getByRole("button"));
-    await u.click(screen.getByPlaceholderText("ph"));
-    await u.type(screen.getByPlaceholderText("ph"), "zzz");
+    // la liste reste ouverte, prête pour le suivant
+    expect(screen.getByPlaceholderText("ph")).toHaveFocus();
+    await u.keyboard("zzz");
     await u.click(screen.getByText(/zzz/));
     expect(onCreate).toHaveBeenCalledWith("zzz");
-
-    await u.click(screen.getByRole("button"));
-    await u.keyboard("{Escape}");
-    expect(screen.queryByPlaceholderText("ph")).toBeNull();
-
-    await u.click(screen.getByRole("button"));
-    await u.keyboard("{Enter}");
-    await u.keyboard("hand{Enter}");
+    await u.keyboard("{Enter}hand{Enter}");
     expect(onPick).toHaveBeenCalledWith("2");
-    await u.click(screen.getByRole("button"));
     await u.keyboard("New{Enter}");
     expect(onCreate).toHaveBeenCalledWith("New");
+    await u.keyboard("{Escape}");
+    expect(screen.queryByPlaceholderText("ph")).toBeNull();
 
     await u.click(screen.getByRole("button"));
     await u.keyboard("foot");

@@ -11,9 +11,10 @@ import { colorDistance, isTooClose, placeColor, SWATCHES, textOn, TOO_CLOSE } fr
 import { periodKey, segmentKey, type Key } from "../lib/i18n";
 import { applyBrush, brushCovered, BRUSH_GROUPS, PERIODS, removeBrush, SEGMENTS, segmentsName, type Brush } from "../lib/periods";
 import { slotId } from "../lib/readiness";
+import { otherNames } from "../lib/text";
 import { TabIssues } from "../components/IssueList";
 import { useT } from "../prefs";
-import { useStore } from "../store";
+import { freeName, useStore } from "../store";
 import type { Place, Segment } from "../types";
 
 /** Nombres de classes proposés pour peindre les cases. */
@@ -58,6 +59,8 @@ export function PlacesPage() {
   };
 
   const winter = new Set(ws.settings.winterSegments);
+  const [fresh, setFresh] = useState("");
+  const add = () => setFresh(s.addPlace(freeName((n) => t("places.defaultName", { n }), ws.places.map((p) => p.name))));
   /** « Déc – Mars » : du premier au dernier mois du pinceau. */
   const months = (b: Exclude<Brush, "erase">) => {
     const segs = b === "all" ? SEGMENTS : PERIODS[b];
@@ -87,7 +90,7 @@ export function PlacesPage() {
           icon={<MapPin />}
           title={t("places.empty")}
           text={t("places.emptyText")}
-          action={<Button variant="primary" onClick={() => s.addPlace(t("places.firstName"))}>{t("places.add")}</Button>}
+          action={<Button variant="primary" onClick={() => setFresh(s.addPlace(t("places.firstName")))}>{t("places.add")}</Button>}
         />
       ) : (
         <>
@@ -171,6 +174,8 @@ export function PlacesPage() {
                   key={pl.id}
                   id={pl.id}
                   title={pl.name}
+                  taken={others.map((o) => o.name)}
+                  fresh={fresh === pl.id}
                   accent={pl.color}
                   width="w-[26rem]"
                   onRename={(name) => s.updatePlace(pl.id, { name })}
@@ -312,6 +317,8 @@ export function PlacesPage() {
                         key={x.id}
                         label={x.name}
                         to={`/profs?focus=${x.id}`}
+                        taken={otherNames(ws.teachers, x.id)}
+                        onRename={(name) => s.updateTeacher(x.id, { name })}
                         onRemove={() => s.updateTeacher(x.id, { placeIds: x.placeIds.filter((id) => id !== pl.id) })}
                       />
                     ))}
@@ -327,7 +334,7 @@ export function PlacesPage() {
                 </Column>
               );
             })}
-            <AddColumn label={t("places.add")} onAdd={() => s.addPlace(t("places.defaultName", { n: ws.places.length + 1 }))} />
+            <AddColumn label={t("places.add")} onAdd={add} />
           </Board>
         </>
       )}

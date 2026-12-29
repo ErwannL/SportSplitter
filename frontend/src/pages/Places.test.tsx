@@ -88,7 +88,6 @@ describe("PlacesPage : profs attribués", () => {
     await u.click(screen.getByText("Ajouter"));
     await u.click(screen.getByText("Bob", { ignore: "option" }));
     expect(places()).toEqual([["p1"], ["p1"]]);
-    await u.click(screen.getByText("Ajouter"));
     await u.type(screen.getByPlaceholderText("Nom du prof…"), "Eve{Enter}");
     expect(ws().teachers[2]).toMatchObject({ name: "Eve", placeIds: ["p1"] });
     await u.click(screen.getByLabelText("Retirer Ada"));

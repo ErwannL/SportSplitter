@@ -1,15 +1,18 @@
-"""Import des emplois du temps des professeurs : un fichier (ou une feuille) par professeur, classes déjà dedans."""
+"""Import des emplois du temps des professeurs, classes déjà dedans : un fichier ou une feuille par professeur, ou
+tous sur la même feuille (voir ``team_sheets``)."""
 
 from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Iterable
 
 from pydantic import Field
 
 from .excel_io import TimetableError, open_workbook, parse_sheet
 from .grid import day_key, extend_grid, fmt_time, plain, to_minutes
 from .schemas import Camel, Lesson, Level, SchoolClass, Teacher, Workspace
+from .team_sheets import split as split_team
 
 # Programme habituel du collège : 6e, une activité différente par séance et par trimestre (6 dans l'année) ;
 # 5e, 4e et 3e, la même activité aux deux séances de la semaine et 4 activités dans l'année.
@@ -33,6 +36,9 @@ _LEVELS = [
 _ORDER = ["6e", "5e", "4e", "3e", "2nde", "1re", "Terminale"]
 _WEEK = re.compile(r"\(?\b(?:semaine|sem|s|week|w)\s*[.\-]?\s*(?P<w>[ab])\b\)?\.?")
 _INSIDE = re.compile(r"\b[3-6]\s?(?:ieme|eme|em|e|°)\s?[a-z0-9]?\d?\b")
+_SEPARATORS = re.compile(r"[,;\n+/&|]|\s-\s|\bet\b")
+_LETTER = re.compile(r"[3-6]\s?[a-df-z]")  # « 6A », « 5F »
+_LETTER_E = re.compile(r"([3-6])\s?e")
 _GENERIC = re.compile(r"(?:feuil(?:le)?|sheet|edt|emploi du temps|page)?\s*\d*")
 
 
@@ -66,9 +72,16 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
 
 
-def split_class(text: str) -> tuple[str, str] | None:
-    """« 6ème A », « 6°a », « 6A », « 601 » -> (niveau « 6e », « A » / « 1 »)."""
+def uses_letters(texts: Iterable[str]) -> bool:
+    """Les classes sont-elles écrites « 6A, 6B… » ? Alors « 6E » est la 5e classe de 6ème, pas le niveau."""
+    return any(_LETTER.fullmatch(plain(t)) for text in texts for t in _SEPARATORS.split(text))
+
+
+def split_class(text: str, letters: bool = False) -> tuple[str, str] | None:
+    """« 6ème A », « 6°a », « 6A », « 601 » -> (niveau « 6e », « A » / « 1 »). « 6E » : voir ``uses_letters``."""
     flat = plain(text)
+    if letters and (e := _LETTER_E.fullmatch(flat)):
+        return f"{e.group(1)}e", "E"
     for level, rx in _LEVELS:
         m = rx.fullmatch(flat)
         if m:
@@ -82,7 +95,22 @@ def canonical_level(name: str) -> str:
     return found[0] if found and not found[1] else plain(name)
 
 
-def read_cell(text: str, levels: list[str]) -> tuple[list[tuple[str, str]], str, list[str]]:
+Found = list[tuple[str, str]]
+
+
+def read_weeks(text: str, levels: list[str], letters: bool = False) -> tuple[list[tuple[Found, str]], list[str]]:
+    """Cours d'une case [(classes, semaine)] et textes qui ne sont pas des classes. « 5F/5E » = 5F en semaine A et 5E en
+    semaine B ; « /5C » = 5C en semaine B seulement ; « 5C/ » = en semaine A seulement."""
+    sides = text.split("/")
+    if len(sides) == 2 and not _WEEK.search(plain(text)):
+        (a, _, no_a), (b, _, no_b) = (read_cell(x, levels, letters) for x in sides)
+        if not no_a and not no_b and a != b:
+            return [(found, week) for found, week in ((a, "A"), (b, "B")) if found], []
+    found, week, other = read_cell(text, levels, letters)
+    return ([(found, week)] if found else []), other
+
+
+def read_cell(text: str, levels: list[str], letters: bool = False) -> tuple[Found, str, list[str]]:
     """Classes d'une case [(niveau, nom)], semaine (all, A, B) et textes qui ne sont pas des classes."""
     week = "all"
     flat = text
@@ -92,11 +120,11 @@ def read_cell(text: str, levels: list[str]) -> tuple[list[tuple[str, str]], str,
         flat = _WEEK.sub(" ", plain(text))
     found: list[tuple[str, str]] = []
     other: list[str] = []
-    for raw in re.split(r"[,;\n+/&|]|\s-\s|\bet\b", flat):
+    for raw in _SEPARATORS.split(flat):
         token = re.sub(r"(?i)\b(?:eps|classe|groupe)\b", " ", raw).strip(" :.-()")
         if not token:
             continue
-        hit = split_class(token)
+        hit = split_class(token, letters)
         if hit:
             found.append((hit[0], hit[0] + (("" if hit[0][0].isdigit() and hit[1][:1].isalpha() else " ") + hit[1]
                                             if hit[1] else "")))
@@ -135,7 +163,7 @@ def _teacher_name(sheet, file_name: str, alone: bool) -> str:
     return name if alone else f"{name} {title}"
 
 
-def _read_sheet(sheet, levels: list[str]) -> tuple[set[tuple[int, int]], list[dict], list[dict]]:
+def _read_sheet(sheet, levels: list[str], letters: bool) -> tuple[set[tuple[int, int]], list[dict], list[dict]]:
     """(créneaux de la grille, cours, textes ignorés)"""
     tt, texts = parse_sheet(sheet)
     bounds = [(to_minutes(r.start), to_minutes(r.end)) for r in tt.rows]
@@ -148,18 +176,35 @@ def _read_sheet(sheet, levels: list[str]) -> tuple[set[tuple[int, int]], list[di
         if plain(text) in {"x", "ferme", "fermee", "closed", "-", "/"}:
             continue
         start, end = bounds[r][0], bounds[r + span[d, r] - 1][1]
-        found, week, other = read_cell(text, levels)
-        if not found:
+        parts, other = read_weeks(text, levels, letters)
+        if not parts:
             ignored += [{"day": tt.days[d], "time": fmt_time(start), "text": t} for t in other]
-            continue
-        # case suivante de la même classe : c'est le même cours
-        last = next((x for x in reversed(lessons) if x["day"] == tt.days[d] and x["found"] == found
-                     and x["week"] == week and 0 <= start - x["end"] <= MAX_BREAK), None)
-        if last:
-            last["end"] = end
-        else:
-            lessons.append({"day": tt.days[d], "start": start, "end": end, "found": found, "week": week})
+        for found, week in parts:
+            # case suivante de la même classe : c'est le même cours
+            last = next((x for x in reversed(lessons) if x["day"] == tt.days[d] and x["found"] == found
+                         and x["week"] == week and 0 <= start - x["end"] <= MAX_BREAK), None)
+            if last:
+                last["end"] = end
+            else:
+                lessons.append({"day": tt.days[d], "start": start, "end": end, "found": found, "week": week})
     return set(bounds), lessons, ignored
+
+
+def _one_by_one(books: list[tuple[str, list]], ws: Workspace, letters: bool, out: ImportResult):
+    """Une feuille par professeur : (fichier, feuille, nom à afficher en cas de problème, professeur s'il est écrit)."""
+    def is_class(text: str) -> bool:
+        return bool(read_weeks(text, [lv.name for lv in ws.levels], letters)[0])
+
+    for file_name, sheets in books:
+        for sheet in sheets:
+            label = file_name if len(sheets) == 1 else f"{file_name} · {sheet.title}"
+            team = split_team(sheet, is_class)
+            if team is None:
+                yield file_name, sheet, label, ""
+                continue
+            out.ignored += [Ignored(teacher=sheet.title, **x) for x in team.ignored]
+            for i, (name, one) in enumerate(team.sheets, 1):
+                yield file_name, one, f"{label} · {name or i}", name or f"Professeur {i}"
 
 
 def import_files(ws: Workspace, files: list[tuple[str, bytes]]) -> ImportResult:
@@ -169,38 +214,38 @@ def import_files(ws: Workspace, files: list[tuple[str, bytes]]) -> ImportResult:
     out = ImportResult(workspace=ws)
     spans: set[tuple[int, int]] = set()
     batch: set[str] = set()  # professeurs lus dans cet import
+    books: list[tuple[str, list]] = []
     for file_name, data in files:
         try:
-            sheets = open_workbook(data).worksheets
+            books.append((file_name, open_workbook(data).worksheets))
         except TimetableError as exc:
             out.problems.append(FileProblem(file=file_name, message=str(exc)))
+    letters = uses_letters(str(v) for _, sheets in books for sheet in sheets
+                           for row in sheet.iter_rows(min_col=2, values_only=True) for v in row if v is not None)
+    for file_name, sheet, label, given in _one_by_one(books, ws, letters, out):
+        try:
+            bounds, lessons, ignored = _read_sheet(sheet, [lv.name for lv in ws.levels], letters)
+        except TimetableError as exc:
+            if label == file_name or sheet.max_row > 1:  # feuille vide d'un classeur : rien à signaler
+                out.problems.append(FileProblem(file=label, message=str(exc)))
             continue
-        for sheet in sheets:
-            label = file_name if len(sheets) == 1 else f"{file_name} · {sheet.title}"
-            try:
-                bounds, lessons, ignored = _read_sheet(sheet, [lv.name for lv in ws.levels])
-            except TimetableError as exc:
-                if len(sheets) == 1 or sheet.max_row > 1:  # feuille vide d'un classeur : rien à signaler
-                    out.problems.append(FileProblem(file=label, message=str(exc)))
-                continue
-            name = _teacher_name(sheet, file_name, len(sheets) == 1)
-            if not lessons:
-                out.problems.append(FileProblem(file=label, message="Aucune classe trouvée dans cet emploi du temps."))
-                out.ignored += [Ignored(teacher=name, **x) for x in ignored]
-                continue
-            if plain(name) in batch:  # deux fichiers sans nom distinct : deux professeurs
-                n = 2
-                while plain(f"{name} {n}") in batch:
-                    n += 1
-                name = f"{name} {n}"
-            batch.add(plain(name))
-            spans |= bounds
-            out.ignored += [Ignored(teacher=name, **x) for x in ignored]
-            teacher = _teacher(ws, name)
-            teacher.lessons = [Lesson(day=day_key(x["day"]), start=x["start"], end=x["end"], week=x["week"],
-                                      classIds=[_class(ws, lv, cls) for lv, cls in x["found"]]) for x in lessons]
-            out.teachers.append(Imported(id=teacher.id, name=teacher.name, lessons=len(teacher.lessons),
-                                         classes=sorted({cls for x in lessons for _, cls in x["found"]})))
+        name = given or _teacher_name(sheet, file_name, label == file_name)
+        out.ignored += [Ignored(teacher=name, **x) for x in ignored]
+        if not lessons:
+            out.problems.append(FileProblem(file=label, message="Aucune classe trouvée dans cet emploi du temps."))
+            continue
+        if plain(name) in batch:  # deux fichiers sans nom distinct : deux professeurs
+            n = 2
+            while plain(f"{name} {n}") in batch:
+                n += 1
+            name = f"{name} {n}"
+        batch.add(plain(name))
+        spans |= bounds
+        teacher = _teacher(ws, name)
+        teacher.lessons = [Lesson(day=day_key(x["day"]), start=x["start"], end=x["end"], week=x["week"],
+                                  classIds=[_class(ws, lv, cls) for lv, cls in x["found"]]) for x in lessons]
+        out.teachers.append(Imported(id=teacher.id, name=teacher.name, lessons=len(teacher.lessons),
+                                     classes=sorted({cls for x in lessons for _, cls in x["found"]})))
     if out.teachers:
         extend_grid(ws, spans, [le for t in ws.teachers for le in t.lessons])
         used = {c for t in ws.teachers for le in t.lessons for c in le.class_ids}

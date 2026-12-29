@@ -48,7 +48,6 @@ describe("ClassesPage", () => {
     await u.click(other.getByText("Ajouter"));
     await u.click(other.getByText("Hand"));
     expect(ws().levels[1].sportIds).toEqual(["s2"]);
-    await u.click(other.getByText("Ajouter"));
     await u.keyboard("Tennis{Enter}");
     expect(ws().sports.map((s) => s.name)).toContain("Tennis");
     expect(ws().levels[1].sportIds).toHaveLength(2);
@@ -74,7 +73,6 @@ describe("ClassesPage : emplois du temps des profs", () => {
     await u.click(six.getAllByText("Ajouter")[0]);
     await u.click(six.getByText("5eB"));
     expect(useStore.getState().ws.classes[2].levelId).toBe("l6");
-    await u.click(six.getAllByText("Ajouter")[0]);
     await u.type(six.getByPlaceholderText("6eA, 6eB…"), "6eC{Enter}");
     expect(useStore.getState().ws.classes[3]).toMatchObject({ name: "6eC", levelId: "l6" });
     await u.click(six.getByLabelText("Retirer 6eA"));

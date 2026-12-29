@@ -9,8 +9,9 @@ import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, PageHead
 import { api } from "../lib/api";
 import { useImport } from "../lib/importing";
 import { lessonsAt, paintLesson, weeklyMinutes } from "../lib/teachers";
+import { otherNames } from "../lib/text";
 import { useT } from "../prefs";
-import { useStore } from "../store";
+import { className, freeName, useStore } from "../store";
 import type { Lesson, LessonWeek, Preferences, Teacher } from "../types";
 
 /** Pinceau : les classes choisies et la semaine ; aucune classe = effacer. */
@@ -26,6 +27,8 @@ export function TeachersPage() {
   const imp = useImport();
   const fixed = ws.preferences.scheduling === "fixed";
   const [brush, setBrush] = useState<Brush>({ classIds: [], week: "all" });
+  const [fresh, setFresh] = useState("");
+  const add = () => setFresh(s.addTeacher(freeName((n) => t("teachers.defaultName", { n }), ws.teachers.map((x) => x.name))));
 
   return (
     <>
@@ -69,7 +72,7 @@ export function TeachersPage() {
           icon={<UsersRound />}
           title={t("teachers.empty")}
           text={t("teachers.emptyText")}
-          action={<Button onClick={() => s.addTeacher(t("teachers.defaultName", { n: 1 }))}>{t("teachers.add")}</Button>}
+          action={<Button onClick={add}>{t("teachers.add")}</Button>}
         />
       ) : (
         <>
@@ -80,6 +83,8 @@ export function TeachersPage() {
                 key={teacher.id}
                 id={teacher.id}
                 title={teacher.name}
+                taken={otherNames(ws.teachers, teacher.id)}
+                fresh={fresh === teacher.id}
                 width={fixed ? "w-[28rem]" : "w-72"}
                 onRename={(name) => s.updateTeacher(teacher.id, { name })}
                 onDelete={() => s.removeTeacher(teacher.id)}
@@ -94,6 +99,8 @@ export function TeachersPage() {
                       label={p.name}
                       color={p.color}
                       to={`/lieux?focus=${p.id}`}
+                      taken={otherNames(ws.places, p.id)}
+                      onRename={(name) => s.updatePlace(p.id, { name })}
                       onRemove={() => s.updateTeacher(teacher.id, { placeIds: teacher.placeIds.filter((x) => x !== p.id) })}
                     />
                   ))}
@@ -107,7 +114,7 @@ export function TeachersPage() {
                 {fixed && <Lessons teacher={teacher} brush={brush} />}
               </Column>
             ))}
-            <AddColumn label={t("teachers.add")} onAdd={() => s.addTeacher(t("teachers.defaultName", { n: ws.teachers.length + 1 }))} />
+            <AddColumn label={t("teachers.add")} onAdd={add} />
           </Board>
         </>
       )}
@@ -125,7 +132,7 @@ function ClassBrush({ brush, onChange }: { brush: Brush; onChange: (b: Brush) =>
       on ? "bg-indigo-600 text-on" : "bg-slate-100 text-slate-600 hover:text-slate-900",
     );
   const create = () => {
-    const clean = name.trim();
+    const clean = className(name);
     if (!clean) return;
     // « 6eA » va dans le niveau « 6e » s'il existe
     const known = [...ws.levels].sort((a, b) => b.name.length - a.name.length).find((l) => clean.toLowerCase().startsWith(l.name.toLowerCase()));

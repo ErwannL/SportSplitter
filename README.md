@@ -92,7 +92,9 @@ Le dump ne concerne que l'espace de l'utilisateur connecté. Le script télécha
 
 Un fichier par professeur (son nom est celui du fichier, ou la case à droite de « Professeur »), ou un classeur avec une feuille par professeur. Même tableau que ci-dessous, avec la classe écrite dans chaque case où elle a EPS :
 
-* `6eA`, `6ème A`, `6°A`, `6A` et `601` sont reconnus ; `6eA, 6eB` = deux classes ensemble ; `5eB sem. A` = une semaine sur deux ;
+* `6eA`, `6ème A`, `6°A`, `6A` et `601` sont reconnus ; `6eA, 6eB` = deux classes ensemble ; `5eB sem. A` = une semaine sur deux ; `5F/5E` = 5F en semaine A et 5E en semaine B, `/5C` = 5C en semaine B seulement ;
+* `6E` est la cinquième classe de 6ème (6eE) dès que le fichier écrit ses classes `6A, 6B…` ;
+* **plusieurs professeurs sur la même feuille** (`app/team_sheets.py`) : une colonne par professeur dans chaque jour, son nom au-dessus de ses classes, ou un tableau par professeur, les uns sous les autres ou côte à côte ;
 * tout autre texte (`AS`, `Réunion`…) est ignoré et listé dans le bilan de l'import, comme les fichiers illisibles ;
 * réimporter un professeur remplace ses cours ; la grille s'agrandit si un cours en dépasse.
 

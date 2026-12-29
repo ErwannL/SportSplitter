@@ -1,11 +1,13 @@
-import { GraduationCap } from "lucide-react";
+import { Copy, GraduationCap } from "lucide-react";
+import { useState } from "react";
 import type { Key } from "../lib/i18n";
 import { MODE_PERIODS } from "../lib/periods";
 import { activitiesPerPeriod } from "../lib/teachers";
+import { otherNames } from "../lib/text";
 import { TabIssues } from "../components/IssueList";
 import { useT } from "../prefs";
 import { RhythmEditor, Stepper } from "../components/RhythmEditor";
-import { classCount, LEVEL_PRESETS, useStore } from "../store";
+import { classCount, freeName, LEVEL_PRESETS, useStore } from "../store";
 import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
 import type { Mode } from "../types";
 
@@ -14,6 +16,8 @@ export function ClassesPage() {
   const s = useStore();
   const { ws } = s;
   const fixed = ws.preferences.scheduling === "fixed";
+  const [fresh, setFresh] = useState("");
+  const add = () => setFresh(s.addLevel(freeName((n) => t("classes.defaultName", { n }), ws.levels.map((l) => l.name))));
 
   /** Une classe qui a des cours sort seulement du niveau ; sans cours, elle disparaît. */
   const drop = (id: string) =>
@@ -38,7 +42,7 @@ export function ClassesPage() {
           icon={<GraduationCap />}
           title={t("classes.empty")}
           text={t("classes.emptyText")}
-          action={<Button variant="primary" onClick={() => s.addLevel(t("classes.defaultName", { n: 1 }))}>{t("classes.add")}</Button>}
+          action={<Button variant="primary" onClick={add}>{t("classes.add")}</Button>}
         />
       ) : (
         <Board>
@@ -51,6 +55,8 @@ export function ClassesPage() {
                 width="w-80"
                 id={lv.id}
                 title={lv.name}
+                taken={otherNames(ws.levels, lv.id)}
+                fresh={fresh === lv.id}
                 onRename={(name) => s.updateLevel(lv.id, { name })}
                 onDelete={() => s.removeLevel(lv.id)}
               >
@@ -74,7 +80,13 @@ export function ClassesPage() {
                   <>
                     <SectionLabel>{t("classes.members")} ({members.length})</SectionLabel>
                     {members.map((c) => (
-                      <Chip key={c.id} label={c.name} onRemove={() => drop(c.id)} />
+                      <Chip
+                        key={c.id}
+                        label={c.name}
+                        taken={otherNames(ws.classes, c.id)}
+                        onRename={(name) => s.updateClass(c.id, { name })}
+                        onRemove={() => drop(c.id)}
+                      />
                     ))}
                     <AddPicker
                       placeholder={t("classes.memberPlaceholder")}
@@ -129,6 +141,8 @@ export function ClassesPage() {
                         key={id}
                         label={sp.name}
                         to={`/sports?focus=${sp.id}`}
+                        taken={otherNames(ws.sports, id)}
+                        onRename={(name) => s.updateSport(id, { name })}
                         sub={sp.priority ? <span className="rounded bg-indigo-100 px-1.5 text-[10px] font-semibold text-indigo-700">{t("sports.prio")}</span> : undefined}
                         onRemove={() => s.updateLevel(lv.id, { sportIds: lv.sportIds.filter((x) => x !== id) })}
                       />
@@ -146,13 +160,18 @@ export function ClassesPage() {
                     }}
                   />
                 </div>
+                {ws.levels.some((l) => lv.sportIds.some((id) => !l.sportIds.includes(id))) && (
+                  <Button size="sm" variant="ghost" onClick={() => s.shareSports(lv.id)}>
+                    <Copy size={14} /> {t("classes.shareSports")}
+                  </Button>
+                )}
                 {lv.sportIds.length > 0 && lv.sportIds.length < periods && (
                   <p className="px-1 text-xs text-slate-400">{t("classes.fewer")}</p>
                 )}
               </Column>
             );
           })}
-          <AddColumn label={t("classes.add")} onAdd={() => s.addLevel(t("classes.defaultName", { n: ws.levels.length + 1 }))} />
+          <AddColumn label={t("classes.add")} onAdd={add} />
         </Board>
       )}
     </>

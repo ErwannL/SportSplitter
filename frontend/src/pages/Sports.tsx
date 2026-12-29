@@ -1,10 +1,12 @@
 import { Volleyball } from "lucide-react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DayTeachers } from "../components/DayTeachers";
 import { TabIssues } from "../components/IssueList";
 import { sportLimit } from "../lib/capacity";
+import { otherNames } from "../lib/text";
 import { useT } from "../prefs";
-import { useStore } from "../store";
+import { freeName, useStore } from "../store";
 import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel } from "../components/ui";
 
 export function SportsPage() {
@@ -12,6 +14,8 @@ export function SportsPage() {
   const s = useStore();
   const { ws } = s;
   const nav = useNavigate();
+  const [fresh, setFresh] = useState("");
+  const add = () => setFresh(s.addSport(freeName((n) => t("sports.defaultName", { n }), ws.sports.map((x) => x.name))));
 
   return (
     <>
@@ -26,7 +30,12 @@ export function SportsPage() {
           icon={<Volleyball />}
           title={t("sports.empty")}
           text={t("sports.emptyText")}
-          action={<Button variant="primary" onClick={() => nav("/classes")}>{t("sports.goClasses")}</Button>}
+          action={
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={() => nav("/classes")}>{t("sports.goClasses")}</Button>
+              <Button onClick={add}>{t("sports.add")}</Button>
+            </div>
+          }
         />
       ) : (
         <Board>
@@ -37,6 +46,8 @@ export function SportsPage() {
                 key={sp.id}
                 id={sp.id}
                 title={sp.name}
+                taken={otherNames(ws.sports, sp.id)}
+                fresh={fresh === sp.id}
                 width="w-72"
                 accent={sp.priority ? "#4f46e5" : "#cbd5e1"}
                 onRename={(name) => s.updateSport(sp.id, { name })}
@@ -56,6 +67,8 @@ export function SportsPage() {
                         key={id}
                         label={pl.name}
                         to={`/lieux?focus=${pl.id}`}
+                        taken={otherNames(ws.places, pl.id)}
+                        onRename={(name) => s.updatePlace(pl.id, { name })}
                         color={pl.color}
                         sub={
                           <span className="flex items-center gap-1 text-[10px] text-slate-500">
@@ -98,7 +111,7 @@ export function SportsPage() {
               </Column>
             );
           })}
-          <AddColumn label={t("sports.add")} onAdd={() => s.addSport(t("sports.defaultName", { n: ws.sports.length + 1 }))} />
+          <AddColumn label={t("sports.add")} onAdd={add} />
         </Board>
       )}
     </>

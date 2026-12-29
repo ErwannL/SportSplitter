@@ -75,7 +75,6 @@ describe("TeachersPage", () => {
     expect(bob.getByText("Aucun : il peut aller partout")).toBeInTheDocument();
     await u.click(bob.getByText("Ajouter"));
     await u.click(bob.getByText("Stade"));
-    await u.click(bob.getByText("Ajouter"));
     await u.type(bob.getByPlaceholderText("Gymnase, Piscine…"), "Dojo{Enter}");
     expect(ws().teachers[1].placeIds).toEqual(["p1", ws().places[1].id]);
     await u.click(bob.getByLabelText("Retirer Stade"));

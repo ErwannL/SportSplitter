@@ -32,7 +32,6 @@ describe("SportsPage", () => {
     await u.click(hand.getByText("Ajouter"));
     await u.click(hand.getByText("Gym"));
     expect(ws().sports[1].placeIds).toEqual(["ghost", "p2"]);
-    await u.click(hand.getByText("Ajouter"));
     await u.keyboard("Piscine{Enter}");
     expect(ws().places.map((p) => p.name)).toContain("Piscine");
     expect(ws().sports[1].placeIds).toHaveLength(3);

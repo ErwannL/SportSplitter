@@ -145,13 +145,34 @@ export function nextClassName(level: string, taken: string[]): string {
   return name(i);
 }
 
+/** « 6E », « 6 e e » et « 6eE » : la même classe, la 5e de 6ème. « 6e » en minuscule reste tel quel. */
+export const className = (text: string) =>
+  text.trim().replace(/^([3-6])\s*([A-Za-df-z])$/, (_, level: string, letter: string) => `${level}e${letter.toUpperCase()}`);
+
+/** Premier nom libre : « Sport 3 », « Sport 4 »… */
+export function freeName(make: (n: number) => string, taken: string[]): string {
+  const used = new Set(taken.map(norm));
+  let n = taken.length + 1;
+  while (used.has(norm(make(n)))) n++;
+  return make(n);
+}
+
 /** Nombre de classes d'un niveau ; sans classes nommées, il compte pour une. */
 export const classCount = (ws: Workspace, lv: Level) => ws.classes.filter((c) => c.levelId === lv.id).length || 1;
 
 type SaveState = "idle" | "saving" | "saved" | "offline";
 
+/** Nombre de retours en arrière possibles. */
+const MAX_UNDO = 50;
+
 interface State {
   ws: Workspace;
+  /** États précédents, du plus ancien au plus récent (non sauvegardés). */
+  past: Workspace[];
+  /** Dernière suppression, proposée à l'annulation. */
+  removed: string | null;
+  undo: () => void;
+  forgetRemoved: () => void;
   loaded: boolean;
   save: SaveState;
   result: SolveResult | null;
@@ -182,6 +203,8 @@ interface State {
   addLevel: (name?: string) => string;
   addLevels: (names: string[]) => void;
   updateLevel: (id: string, patch: Partial<Level>) => void;
+  /** Donne aux autres niveaux les sports de celui-ci (en plus des leurs). */
+  shareSports: (id: string) => void;
   removeLevel: (id: string) => void;
   addSport: (name: string) => string;
   updateSport: (id: string, patch: Partial<Sport>) => void;
@@ -202,13 +225,19 @@ let pending = false;
 
 export const useStore = create<State>((set, get) => {
   /** Modifie l'espace de travail, invalide le résultat et sauvegarde (différé). */
-  const mutate = (fn: (ws: Workspace) => Workspace) => {
+  const change = (ws: Workspace, past: Workspace[], removed: string | null) => {
     const last = get().lastIssues;
-    set({ ws: fn(get().ws), result: null, save: "saving", lastIssues: last && { ...last, stale: true } });
+    set({ ws, past, removed, result: null, save: "saving", lastIssues: last && { ...last, stale: true } });
     clearTimeout(timer);
     pending = true;
     timer = setTimeout(flush, 500);
   };
+  /** Un geste continu (peindre des cases, régler une valeur) ne compte que pour un retour en arrière. */
+  const mutate = (fn: (ws: Workspace) => Workspace, removed: string | null = null) => {
+    const { ws, past } = get();
+    change(fn(ws), pending && !removed ? past : [...past, ws].slice(-MAX_UNDO), removed);
+  };
+  const nameOf = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name ?? null;
 
   const flush = async () => {
     clearTimeout(timer);
@@ -227,6 +256,8 @@ export const useStore = create<State>((set, get) => {
 
   return {
     ws: emptyWorkspace(),
+    past: [],
+    removed: null,
     loaded: false,
     save: "idle",
     result: null,
@@ -235,8 +266,14 @@ export const useStore = create<State>((set, get) => {
 
     sub: "",
 
+    undo() {
+      const { past } = get();
+      if (past.length) change(past[past.length - 1], past.slice(0, -1), null);
+    },
+    forgetRemoved: () => set({ removed: null }),
+
     async load(sub) {
-      set({ sub });
+      set({ sub, past: [], removed: null });
       const local = readLocal(sub);
       try {
         const server = await api.loadWorkspace();
@@ -256,7 +293,7 @@ export const useStore = create<State>((set, get) => {
     clear: () => {
       clearTimeout(timer);
       pending = false;
-      set({ ws: emptyWorkspace(), loaded: false, sub: "", result: null, lastIssues: null, importReport: null, save: "idle" });
+      set({ ws: emptyWorkspace(), past: [], removed: null, loaded: false, sub: "", result: null, lastIssues: null, importReport: null, save: "idle" });
     },
 
     setStep: (step) => mutate((ws) => regrid(ws, step)),
@@ -285,9 +322,10 @@ export const useStore = create<State>((set, get) => {
           ? { ...x, teachersByDay: Object.fromEntries(Object.entries(x.teachersByDay).map(([d, ids]) => [d, ids.filter((t) => t !== id)])) }
           : x;
       return { ...ws, teachers: ws.teachers.filter((x) => x.id !== id), sports: ws.sports.map(without), places: ws.places.map(without) };
-    }),
+    }, nameOf(get().ws.teachers, id)),
 
-    addClass(name, levelId) {
+    addClass(text, levelId) {
+      const name = className(text);
       const existing = get().ws.classes.find((c) => norm(c.name) === norm(name));
       if (existing) {
         get().updateClass(existing.id, { levelId });
@@ -322,7 +360,7 @@ export const useStore = create<State>((set, get) => {
             .map((l) => ({ ...l, classIds: l.classIds.filter((c) => c !== id) }))
             .filter((l) => l.classIds.length > 0),
         })),
-      })),
+      }), nameOf(get().ws.classes, id)),
 
     addLevel(name) {
       const level = newLevel(name ?? `Niveau ${get().ws.levels.length + 1}`);
@@ -343,6 +381,12 @@ export const useStore = create<State>((set, get) => {
     updateLevel: (id, patch) =>
       mutate((ws) => ({ ...ws, levels: ws.levels.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
 
+    shareSports: (id) =>
+      mutate((ws) => {
+        const mine = ws.levels.find((l) => l.id === id)!.sportIds;
+        return { ...ws, levels: ws.levels.map((l) => ({ ...l, sportIds: [...new Set([...l.sportIds, ...mine])] })) };
+      }),
+
     removeLevel: (id) => mutate((ws) => {
         const busy = new Set(ws.teachers.flatMap((x) => x.lessons.flatMap((l) => l.classIds)));
         return {
@@ -351,7 +395,7 @@ export const useStore = create<State>((set, get) => {
           // une classe qui a des cours reste, sans niveau
           classes: ws.classes.filter((c) => c.levelId !== id || busy.has(c.id)).map((c) => (c.levelId === id ? { ...c, levelId: null } : c)),
         };
-      }),
+      }, nameOf(get().ws.levels, id)),
 
     addSport(name) {
       const existing = get().ws.sports.find((s) => norm(s.name) === norm(name));
@@ -370,7 +414,7 @@ export const useStore = create<State>((set, get) => {
         sports: ws.sports.filter((s) => s.id !== id),
         levels: ws.levels.map((l) => ({ ...l, sportIds: l.sportIds.filter((s) => s !== id) })),
         places: ws.places.map((p) => ({ ...p, sportCapacity: Object.fromEntries(Object.entries(p.sportCapacity ?? {}).filter(([s]) => s !== id)) })),
-      })),
+      }), nameOf(get().ws.sports, id)),
 
     addPlace(name) {
       const existing = get().ws.places.find((p) => norm(p.name) === norm(name));
@@ -402,7 +446,7 @@ export const useStore = create<State>((set, get) => {
         places: ws.places.filter((p) => p.id !== id),
         sports: ws.sports.map((s) => ({ ...s, placeIds: s.placeIds.filter((p) => p !== id) })),
         teachers: ws.teachers.map((x) => ({ ...x, placeIds: x.placeIds.filter((p) => p !== id) })),
-      })),
+      }), nameOf(get().ws.places, id)),
 
     updatePreferences: (patch) =>
       mutate((ws) => ({

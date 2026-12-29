@@ -1,7 +1,8 @@
 import clsx from "clsx";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { norm } from "../lib/text";
 import { useT } from "../prefs";
 import { IssueBadge } from "./IssueList";
 
@@ -90,25 +91,67 @@ export function Segmented<T extends string>({
   );
 }
 
-export function InlineEdit({ value, onChange, className }: { value: string; onChange: (v: string) => void; className?: string }) {
+/** Nom modifiable sur place. `taken` : noms déjà pris par les autres, refusés avec un message. */
+export function InlineEdit({
+  value,
+  onChange,
+  onDone,
+  taken = [],
+  editing = false,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  /** appelé quand la saisie est terminée (validée, annulée ou inchangée) */
+  onDone?: () => void;
+  taken?: string[];
+  /** ouvre directement en saisie, tout le nom sélectionné */
+  editing?: boolean;
+  className?: string;
+}) {
+  const t = useT();
   const [draft, setDraft] = useState(value);
+  const [refused, setRefused] = useState("");
+  const cancelled = useRef(false);
+  const ref = useRef<HTMLInputElement>(null);
   useEffect(() => setDraft(value), [value]);
+  useEffect(() => {
+    if (!editing) return;
+    ref.current!.focus();
+    ref.current!.select();
+  }, [editing]);
   const commit = () => {
-    const v = draft.trim();
-    if (v && v !== value) onChange(v);
-    else setDraft(value);
+    const v = cancelled.current ? value : draft.trim() || value;
+    cancelled.current = false;
+    setDraft(value);
+    if (norm(v) !== norm(value) && taken.some((x) => norm(x) === norm(v))) return setRefused(v);
+    if (v !== value) onChange(v);
+    onDone?.();
   };
   return (
-    <input
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-      className={clsx(
-        "w-full rounded-lg border border-transparent bg-transparent px-2 py-1 outline-none transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white",
-        className,
-      )}
-    />
+    <span className="min-w-0 flex-1">
+      <input
+        ref={ref}
+        value={draft}
+        aria-label={t("common.name", { name: value })}
+        aria-invalid={!!refused}
+        title={t("common.rename")}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setRefused("");
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") cancelled.current = true;
+          if (e.key === "Enter" || e.key === "Escape") ref.current!.blur();
+        }}
+        className={clsx(
+          "w-full rounded-lg border border-transparent bg-transparent px-2 py-1 outline-none transition hover:border-slate-200 focus:border-indigo-400 focus:bg-white",
+          className,
+        )}
+      />
+      {refused && <span role="alert" className="mt-1 block px-2 text-xs font-normal text-rose-600">{t("common.nameTaken", { name: refused })}</span>}
+    </span>
   );
 }
 
@@ -122,6 +165,8 @@ export function Column({
   children,
   badge,
   width = "w-72",
+  taken,
+  fresh = false,
 }: {
   id: string;
   title: string;
@@ -131,14 +176,23 @@ export function Column({
   badge?: ReactNode;
   children: ReactNode;
   width?: string;
+  /** noms des autres éléments : pas de doublon */
+  taken?: string[];
+  /** vient d'être ajoutée : on l'amène à l'écran, prête à être nommée */
+  fresh?: boolean;
 }) {
   const t = useT();
   const [params] = useSearchParams();
   const focused = params.get("focus") === id;
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (focused) ref.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" });
-  }, [focused]);
+    if (focused || fresh) ref.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [focused, fresh]);
+  const rename = () => {
+    const input = ref.current!.querySelector<HTMLInputElement>("header input")!;
+    input.focus();
+    input.select();
+  };
   return (
     <section
       ref={ref}
@@ -151,9 +205,18 @@ export function Column({
     >
       <div className="h-1.5 rounded-t-2xl" style={{ background: accent ?? "#6366f1" }} />
       <header className="flex items-center gap-1 border-b border-slate-100 px-3 py-3">
-        <InlineEdit value={title} onChange={onRename} className="text-lg font-semibold text-slate-900" />
+        <InlineEdit
+          value={title}
+          onChange={onRename}
+          taken={taken}
+          editing={fresh}
+          className="text-lg font-semibold text-slate-900"
+        />
         {badge}
         <IssueBadge id={id} />
+        <IconButton label={t("common.rename")} onClick={rename}>
+          <Pencil size={16} />
+        </IconButton>
         <IconButton label={t("common.delete")} onClick={onDelete} className="hover:bg-rose-50 hover:text-rose-600">
           <Trash2 size={16} />
         </IconButton>
@@ -171,30 +234,44 @@ export function Chip({
   label,
   color,
   onRemove,
+  onRename,
+  taken,
   sub,
   to,
 }: {
   label: string;
   color?: string;
   onRemove?: () => void;
+  /** renomme l'élément partout, sans quitter la page */
+  onRename?: (name: string) => void;
+  taken?: string[];
   sub?: ReactNode;
   /** lien vers l'élément dans son onglet */
   to?: string;
 }) {
   const t = useT();
+  const [editing, setEditing] = useState(false);
+  const small = "shrink-0 text-slate-400 transition hover:text-indigo-600 focus-visible:text-indigo-600";
   return (
-    <div className="group flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 transition hover:border-indigo-200">
+    <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 transition hover:border-indigo-200">
       {color && <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} />}
-      {to ? (
+      {editing ? (
+        <InlineEdit value={label} onChange={onRename!} taken={taken} editing onDone={() => setEditing(false)} className="-my-1 py-0.5 text-sm font-medium" />
+      ) : to ? (
         <Link to={to} title={t("common.open", { name: label })} className="flex-1 truncate text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline">
           {label}
         </Link>
       ) : (
         <span className="flex-1 truncate text-sm font-medium text-slate-700">{label}</span>
       )}
-      {sub}
-      {onRemove && (
-        <button onClick={onRemove} aria-label={t("common.remove", { name: label })} className="text-slate-300 opacity-0 transition group-hover:opacity-100 hover:text-rose-500">
+      {!editing && sub}
+      {!editing && onRename && (
+        <button onClick={() => setEditing(true)} aria-label={t("common.renameItem", { name: label })} title={t("common.rename")} className={small}>
+          <Pencil size={14} />
+        </button>
+      )}
+      {!editing && onRemove && (
+        <button onClick={onRemove} aria-label={t("common.remove", { name: label })} title={t("common.remove", { name: label })} className={clsx(small, "hover:text-rose-500")}>
           <X size={16} />
         </button>
       )}
@@ -202,7 +279,7 @@ export function Chip({
   );
 }
 
-/** Champ d'ajout avec suggestions : choisir un élément existant ou en créer un nouveau. */
+/** Champ d'ajout avec suggestions : choisir un élément existant ou en créer un. Reste ouvert pour en ajouter plusieurs. */
 export function AddPicker({
   options,
   exclude,
@@ -220,6 +297,7 @@ export function AddPicker({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const h = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
     document.addEventListener("mousedown", h);
@@ -233,7 +311,7 @@ export function AddPicker({
   const submit = (fn: () => void) => {
     fn();
     setQ("");
-    setOpen(false);
+    input.current!.focus();
   };
 
   if (!open)
@@ -249,6 +327,7 @@ export function AddPicker({
   return (
     <div ref={ref} className="relative">
       <input
+        ref={input}
         autoFocus
         value={q}
         onChange={(e) => setQ(e.target.value)}

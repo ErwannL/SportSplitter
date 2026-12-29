@@ -556,3 +556,108 @@ def test_debug_summary_lists_teachers():
     assert "X [X] : lieux Gym, <lieu supprimé nope>" in text and "Y [Y] : lieux tous" in text
     assert "      classes : a\n" in text
     assert "J0 8h-9h a + <classe supprimée zz> (semaine A)" in text and "une activité par séance" in text
+
+
+# ---------------------------------------------------------------- plusieurs professeurs sur la même feuille
+
+
+def sheet_file(fill) -> bytes:
+    wb = Workbook()
+    fill(wb.active)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def by_teacher(out):
+    names = {c.id: c.name for c in out.workspace.classes}
+    return {t.name: [(le.day, le.start // 60, le.end // 60, le.week, [names[c] for c in le.class_ids]) for le in t.lessons]
+            for t in out.workspace.teachers}
+
+
+def team_columns(sh):
+    """Même présentation qu'un vrai fichier : chaque jour sur plusieurs colonnes, noms répétés à chaque créneau."""
+    grid = {"A1": "HEURES", "B1": "LUNDI", "D1": "MARDI", "A3": "8h\n\n10h", "A6": "10h\n\n12h", "A10": "13h45\n\n15h15\n15h45",
+            "B2": "ALICE", "C2": "BOB", "D2": "ALICE", "E2": "CHLOE", "B3": "6B", "C3": "5F/5E", "D3": "/3C", "E3": "6E",
+            "B6": "ALICE", "C6": "BOB", "E6": "BOB", "B7": "3A/3E", "C7": "4D/", "E7": "5A\n5B",
+            "C8": "Pause\nmidi", "B9": "6A", "B10": "CHLOE", "D10": "ALICE", "B11": "6A", "D11": "4A, 4B",
+            "C12": "UNSS", "A13": "16H45", "C13": "ATELIER", "B14": "5C", "C16": "3E= SECTION ATHLE"}
+    for cell, value in grid.items():
+        sh[cell] = value
+    for area in ("A1:A2", "B1:C1", "D1:E1", "A3:A5", "A6:A8", "A10:A12", "A13:A14", "D11:E11"):
+        sh.merge_cells(area)
+
+
+def test_one_column_per_teacher_in_each_day():
+    out = teachers_io.import_files(Workspace(), [("EDT.xlsx", sheet_file(team_columns))])
+    assert out.problems == []
+    assert by_teacher(out) == {
+        "ALICE": [("Lundi", 8, 10, "all", ["6eB"]), ("Lundi", 10, 12, "A", ["3eA"]), ("Lundi", 10, 12, "B", ["3eE"]),
+                  ("Mardi", 8, 10, "B", ["3eC"]), ("Mardi", 13, 15, "all", ["4eA", "4eB"])],
+        "BOB": [("Lundi", 8, 10, "A", ["5eF"]), ("Lundi", 8, 10, "B", ["5eE"]), ("Lundi", 10, 12, "A", ["4eD"]),
+                ("Mardi", 10, 12, "all", ["5eA", "5eB"]), ("Mardi", 13, 15, "all", ["4eA", "4eB"])],
+        "CHLOE": [("Lundi", 13, 15, "all", ["6eA"]), ("Mardi", 8, 10, "all", ["6eE"])],
+    }
+    assert [r.label for r in out.workspace.timetable.rows] == ["8h – 10h", "10h – 12h", "13h45 – 15h45"]
+    # rien n'est perdu en silence : une classe sans heure est signalée comme les autres textes
+    assert [(x.day, x.time, x.text) for x in out.ignored] == [
+        ("LUNDI", "10h", "Pause midi"), ("LUNDI", "", "6A"), ("LUNDI", "13h45", "UNSS"), ("LUNDI", "16H45", "ATELIER"),
+        ("LUNDI", "16H45", "5C"), ("LUNDI", "", "3E= SECTION ATHLE")]
+
+
+def test_teacher_columns_with_names_only_once_and_plain_hours():
+    def fill(sh):
+        for row in (["Heures", "Lundi", None, "Mardi", None], [None, "Alice", "Bob", "Alice", "Bob"],
+                    ["8h", "6A", "6B", None, "5A"], ["10h", None, "5A", "6A", None], ["12h"]):
+            sh.append(row)
+
+    assert by_teacher(teachers_io.import_files(Workspace(), [("a.xlsx", sheet_file(fill))])) == {
+        "Alice": [("Lundi", 8, 10, "all", ["6eA"]), ("Mardi", 10, 12, "all", ["6eA"])],
+        "Bob": [("Lundi", 8, 10, "all", ["6eB"]), ("Lundi", 10, 12, "all", ["5eA"]), ("Mardi", 8, 10, "all", ["5eA"])]}
+
+
+def test_one_table_per_teacher_below_or_beside():
+    def fill(sh):
+        for row in (["Professeur : Alice"], ["Heures", "Lundi", "Mardi", None, "Bob"],
+                    ["8h - 10h", "6A", None], ["10h - 12h", None, "6B"],
+                    ["Emploi du temps de Chloé"], ["Heures", "Lundi", "Mardi"], ["8h - 10h", None, "5A"], [],
+                    ["Dan", "Lundi", "Mardi"], ["8h - 10h", "4A", None], [],
+                    ["Heures", "Lundi", "Mardi"], ["8h - 10h", "3A", None], [], ["Heures", "Lundi", "Mardi"]):
+            sh.append(row)
+        for r, row in enumerate((["Bob"], ["Heures", "Lundi", "Mardi"], ["8h - 9h", "5B", None], ["9h - 10h", None, "5B"]), 1):
+            for c, v in enumerate(row, 5):
+                sh.cell(r, c).value = v
+        sh.merge_cells("F3:F4")
+
+    out = teachers_io.import_files(Workspace(), [("a.xlsx", sheet_file(fill))])
+    assert by_teacher(out) == {"Alice": [("Lundi", 8, 10, "all", ["6eA"]), ("Mardi", 10, 12, "all", ["6eB"])],
+                               "Bob": [("Lundi", 8, 10, "all", ["5eB"]), ("Mardi", 9, 10, "all", ["5eB"])],
+                               "Chloé": [("Mardi", 8, 10, "all", ["5eA"])],
+                               "Dan": [("Lundi", 8, 10, "all", ["4eA"])],
+                               "Professeur 5": [("Lundi", 8, 10, "all", ["3eA"])]}
+    assert out.problems == []  # le dernier tableau est vide : rien à signaler
+
+
+def test_wide_days_without_teacher_names_stay_one_teacher():
+    def fill(sh):
+        for row in (["Heures", "Lundi", None, "Mardi", None], ["8h - 10h", "6A", None, "6B", None]):
+            sh.append(row)
+
+    assert list(by_teacher(teachers_io.import_files(Workspace(), [("EDT Alice.xlsx", sheet_file(fill))]))) == ["Alice"]
+
+
+def test_slash_means_week_a_then_week_b():
+    read = teachers_io.read_weeks
+    a, b = [("5e", "5eF")], [("5e", "5eE")]
+    assert read("5F/5E", [], True) == ([(a, "A"), (b, "B")], [])
+    assert read("/5F", []) == ([(a, "B")], [])
+    assert read("5F /", []) == ([(a, "A")], [])
+    assert read("5F/5F", []) == ([(a, "all")], [])
+    assert read("5F/Gymnase", []) == ([(a, "all")], ["Gymnase"])
+    assert read("5F/5E sem. B", [], True) == ([(a + b, "B")], [])
+    assert read("5A/5B/5C", [])[0][0][1] == "all"
+
+
+def test_6e_is_a_class_when_classes_are_written_with_one_letter():
+    assert teachers_io.split_class("6E", True) == teachers_io.split_class("6 e", True) == ("6e", "E")
+    assert teachers_io.split_class("6E") == teachers_io.split_class("6ème", True) == ("6e", "")
