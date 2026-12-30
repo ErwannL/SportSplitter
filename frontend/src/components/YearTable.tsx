@@ -67,6 +67,12 @@ export function YearTable({ sol, filter, seg }: { sol: Solution; filter: Filter;
   );
 }
 
+/** Barrette : avec quelles autres classes. */
+function Pals({ names }: { names: string }) {
+  const t = useT();
+  return names ? <span className="font-medium underline">{t("result.with", { classes: names })}</span> : null;
+}
+
 /** Une période : le sport sur la couleur du lieu ; deux moitiés si la semaine A et la semaine B diffèrent. */
 function Line({ course, index, weeks, detail }: { course: YearCourse; index: number; weeks: number[]; detail: boolean }) {
   const lines = weeks.map((w) => course.lines[w]?.[index]);
@@ -82,6 +88,7 @@ function Line({ course, index, weeks, detail }: { course: YearCourse; index: num
         >
           <span>{!same && <span className="opacity-80">{"AB"[w]} </span>}{x.sport}</span>
           {detail && <span className="font-medium">{x.place.name}</span>}
+          <Pals names={byWeek((same ? lines : [x]).map((l) => l!.pals.join(", ")))} />
         </div>
       ))}
     </Fragment>

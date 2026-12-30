@@ -11,7 +11,7 @@ from pydantic import Field
 
 from .excel_io import TimetableError, open_workbook, parse_sheet
 from .grid import day_key, extend_grid, fmt_time, plain, to_minutes
-from .schemas import Camel, Lesson, Level, SchoolClass, Teacher, Workspace
+from .schemas import Camel, Lesson, Level, SchoolClass, Teacher, Workspace, class_name
 from .team_sheets import split as split_team
 
 # Programme habituel du collège : 6e, une activité différente par séance et par trimestre (6 dans l'année) ;
@@ -30,7 +30,9 @@ _LEVELS = [
     *[(f"{n}e", re.compile(rf"{n}\s*(?:ieme|eme|em|e|°|o){_SUFFIX}")) for n in range(3, 7)],
     *[(f"{n}e", re.compile(rf"{n}\s*(?P<s>[a-z]|0?\d|[a-z]\d)")) for n in range(3, 7)],
     ("2nde", re.compile(rf"2\s*(?:nde|nd|de){_SUFFIX}")),
+    ("2nde", re.compile(r"2\s*(?P<s>[a-df-z])")),
     ("1re", re.compile(rf"1\s*(?:ere|re){_SUFFIX}")),
+    ("1re", re.compile(r"1\s*(?P<s>[a-df-z])")),
     ("Terminale", re.compile(rf"(?:terminale|term|tale|tle){_SUFFIX}")),
 ]
 _ORDER = ["6e", "5e", "4e", "3e", "2nde", "1re", "Terminale"]
@@ -126,8 +128,8 @@ def read_cell(text: str, levels: list[str], letters: bool = False) -> tuple[Foun
             continue
         hit = split_class(token, letters)
         if hit:
-            found.append((hit[0], hit[0] + (("" if hit[0][0].isdigit() and hit[1][:1].isalpha() else " ") + hit[1]
-                                            if hit[1] else "")))
+            found.append((hit[0], class_name(hit[0] + (("" if hit[0][0].isdigit() and hit[1][:1].isalpha() else " ") + hit[1]
+                                                       if hit[1] else ""))))
             continue
         # niveau déjà créé par l'utilisateur : « CM1 B » -> CM1
         named = next((lv for lv in sorted(levels, key=len, reverse=True)
@@ -137,7 +139,7 @@ def read_cell(text: str, levels: list[str], letters: bool = False) -> tuple[Foun
             continue
         inside = [split_class(x) for x in _INSIDE.findall(plain(token))]  # « Gymnase 6eA M. Dupont »
         if inside:
-            found += [(x[0], x[0] + x[1]) for x in inside if x]
+            found += [(x[0], class_name(x[0] + x[1])) for x in inside if x]
         else:
             other.append(token)
     return list(dict.fromkeys(found)), week, other
@@ -220,8 +222,9 @@ def import_files(ws: Workspace, files: list[tuple[str, bytes]]) -> ImportResult:
             books.append((file_name, open_workbook(data).worksheets))
         except TimetableError as exc:
             out.problems.append(FileProblem(file=file_name, message=str(exc)))
-    letters = uses_letters(str(v) for _, sheets in books for sheet in sheets
-                           for row in sheet.iter_rows(min_col=2, values_only=True) for v in row if v is not None)
+    letters = uses_letters([*(c.name for c in ws.classes), *(
+        str(v) for _, sheets in books for sheet in sheets
+        for row in sheet.iter_rows(min_col=2, values_only=True) for v in row if v is not None)])
     for file_name, sheet, label, given in _one_by_one(books, ws, letters, out):
         try:
             bounds, lessons, ignored = _read_sheet(sheet, [lv.name for lv in ws.levels], letters)

@@ -99,12 +99,21 @@ class Level(Camel):
     per_session: bool = Field(False, alias="perSession")
 
 
+_CLASS = re.compile(r"(?:([3-6])\s*e|(1)\s*re|(2)\s*nde)\s*([a-z]\d?)", re.IGNORECASE)
+
+
+def class_name(name: str) -> str:
+    """« 6eD » s'écrit « 6D », comme au collège. Pareil pour « 1reA » et « 2ndeA »."""
+    m = _CLASS.fullmatch(name.strip())
+    return (m[1] or m[2] or m[3]) + m[4].upper() if m else name
+
+
 class SchoolClass(Camel):
-    """Une classe précise (6eA). Ses séances sont dans les emplois du temps des professeurs ou, sans eux, placées par
+    """Une classe précise (6A). Ses séances sont dans les emplois du temps des professeurs ou, sans eux, placées par
     SportSplitter d'après le rythme du niveau."""
 
     id: str
-    name: str
+    name: Annotated[str, AfterValidator(class_name)]
     level_id: str | None = Field(None, alias="levelId")
 
 
@@ -171,7 +180,8 @@ class Settings(Camel):
     barrette_min_groups: int = Field(2, ge=2, alias="barretteMinGroups")
     # plusieurs séances d'un niveau dans la même semaine peuvent-elles tomber le même jour ?
     same_day_allowed: bool = Field(False, alias="sameDayAllowed")
-    allow_repeat: bool = Field(True, alias="allowRepeat")
+    # interdit : une classe ne fait jamais deux fois le même sport dans l'année
+    allow_repeat: bool = Field(False, alias="allowRepeat")
     # les anciens réglages allaient jusqu'à 5000 : ramenés au maximum réel
     max_solutions: Annotated[int, Field(ge=1), AfterValidator(lambda n: min(n, MAX_SOLUTIONS))] = Field(
         MAX_SOLUTIONS, alias="maxSolutions")

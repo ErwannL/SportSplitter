@@ -26,7 +26,7 @@ describe("AdminPage", () => {
     expect(settings().winterSegments).toEqual(["Q1", "Q3"]);
     await u.click(screen.getByLabelText("Les sports prioritaires sont obligatoires"));
     await u.click(screen.getByLabelText("Refaire un sport si besoin"));
-    expect(settings()).toMatchObject({ priorityRequired: false, allowRepeat: false });
+    expect(settings()).toMatchObject({ priorityRequired: false, allowRepeat: true });
     await u.click(screen.getByText("Interdits"));
     expect(screen.queryAllByRole("spinbutton")).toHaveLength(3);
     await u.click(screen.getByLabelText("Plusieurs séances d'un niveau le même jour"));

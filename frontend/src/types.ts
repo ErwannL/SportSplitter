@@ -43,7 +43,7 @@ export interface Level {
 /** jour -> profs choisis ce jour-là (absent = tous) */
 export type DayTeachersMap = Record<string, string[]>;
 
-/** Une classe précise (6eA). */
+/** Une classe précise (6A). */
 export interface SchoolClass {
   id: string;
   name: string;

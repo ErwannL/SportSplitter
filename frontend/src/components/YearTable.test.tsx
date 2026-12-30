@@ -29,7 +29,7 @@ describe("toute l'année sur un tableau", () => {
       at(null, ["t2"], { row: 1 }),
     ]);
     const cells = (f = EVERYONE) => yearTable(ws, s, f).blocks.flatMap((b) => [...b.cells.values()].map((c) => `${c.teacher} ${c.classes[0]} ${c.lines[0][0].sport}`));
-    expect(cells()).toEqual(["Ada 6eA Foot", "? 6e ?", "Bob 6e Foot"]);
+    expect(cells()).toEqual(["Ada 6A Foot", "? 6e ?", "Bob 6e Foot"]);
     expect(cells({ kind: "teacher", id: "t2" })).toEqual(["Bob 6e Foot"]);
     expect(cells({ kind: "class", id: "l6" })).toEqual(["Bob 6e Foot"]);
     expect(cells({ kind: "place", id: "nope" })).toEqual([]);
@@ -43,12 +43,24 @@ describe("toute l'année sur un tableau", () => {
       at("b", ["t2"], { day: 1, week: 1 }),
     ], 2)} />);
     const table = within(screen.getByRole("table"));
-    expect(table.getByText("6eA + 6eB/6eB")).toBeInTheDocument();
-    expect(table.getByText("/6eB")).toBeInTheDocument();
-    expect(table.getByText("6eA")).toBeInTheDocument();
-    expect(table.getByTitle("6eA + 6eB · Foot · Stade")).toHaveTextContent("A Foot");
-    expect(table.getByTitle("6eB · ? · Stade")).toHaveTextContent("B ?");
-    expect(table.getByTitle("6eA · Foot · Stade")).toHaveTextContent(/^\s*Foot$/);
+    expect(table.getByText("6A + 6B/6B")).toBeInTheDocument();
+    expect(table.getByText("/6B")).toBeInTheDocument();
+    expect(table.getByText("6A")).toBeInTheDocument();
+    expect(table.getByTitle("6A + 6B · Foot · Stade")).toHaveTextContent("A Foot");
+    expect(table.getByTitle("6B · ? · Stade")).toHaveTextContent("B ?");
+    expect(table.getByTitle("6A · Foot · Stade")).toHaveTextContent(/^\s*Foot$/);
     expect(byWeek(["x", "x"])).toBe("x");
+  });
+  it("barrette : dit avec quelle autre classe", () => {
+    const ws = fixedWs();
+    ws.sports[0].barrette = true;
+    setWs(ws);
+    const both = [at("a", ["t1"]), at("b", ["t2"]), at("a", ["t1"], { week: 1 }), at("b", ["t2"], { week: 1 }), at(null, ["t3"])];
+    render(<YearTable filter={EVERYONE} sol={sol([...both, at("a", ["t1"], { day: 1 }), at("b", ["t1"], { day: 1 }), at("b", undefined, { row: 1 })], 2)} />);
+    const table = within(screen.getByRole("table"));
+    expect(table.getByTitle("6A · Foot · Stade")).toHaveTextContent("Footavec 6B");
+    expect(table.getAllByText("avec 6A")).toHaveLength(1);
+    expect(yearTable(ws, sol(both), EVERYONE, "Q1").blocks[0].cells.get("0-1")!.lines[0][0].pals).toEqual(["6A"]);
+    expect(yearTable(ws, sol(both), EVERYONE, "Q4").blocks).toEqual([]);
   });
 });

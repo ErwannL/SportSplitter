@@ -1,4 +1,4 @@
-"""Classes réelles d'un niveau (6eA, 6eB…) quand SportSplitter place lui-même les séances.
+"""Classes réelles d'un niveau (6A, 6B…) quand SportSplitter place lui-même les séances.
 
 Chaque classe est planifiée comme un petit niveau (une « unité »), puis le résultat est réécrit classe par classe. Un
 niveau sans classes nommées compte pour une seule classe.

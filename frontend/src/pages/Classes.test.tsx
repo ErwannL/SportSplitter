@@ -36,7 +36,7 @@ describe("ClassesPage", () => {
     const six = within(document.getElementById("col-l6")!);
     const other = within(document.getElementById("col-lx")!);
     await u.click(six.getAllByLabelText("Plus").at(-1)!);
-    expect(ws().classes.map((c) => c.name)).toEqual(["6eA", "6eB"]);
+    expect(ws().classes.map((c) => c.name)).toEqual(["6A", "6B"]);
     expect(six.getAllByLabelText("Moins").at(-1)!).toBeEnabled();
     expect(other.getAllByLabelText("Moins").at(-1)!).toBeDisabled();
     await u.click(six.getByText("2 sem."));
@@ -71,15 +71,15 @@ describe("ClassesPage : emplois du temps des profs", () => {
     await u.click(six.getByText("Une activité différente par séance"));
     expect(six.getByText("6 activité(s) dans l'année")).toBeInTheDocument();
     await u.click(six.getAllByText("Ajouter")[0]);
-    await u.click(six.getByText("5eB"));
+    await u.click(six.getByText("5B"));
     expect(useStore.getState().ws.classes[2].levelId).toBe("l6");
-    await u.type(six.getByPlaceholderText("6eA, 6eB…"), "6eC{Enter}");
-    expect(useStore.getState().ws.classes[3]).toMatchObject({ name: "6eC", levelId: "l6" });
-    await u.click(six.getByLabelText("Retirer 6eA"));
-    expect(useStore.getState().ws.classes.map((c) => c.name)).toEqual(["6eA", "6eB", "5eB", "6eC"]);
+    await u.type(six.getByPlaceholderText("6A, 6B…"), "6C{Enter}");
+    expect(useStore.getState().ws.classes[3]).toMatchObject({ name: "6C", levelId: "l6" });
+    await u.click(six.getByLabelText("Retirer 6A"));
+    expect(useStore.getState().ws.classes.map((c) => c.name)).toEqual(["6A", "6B", "5B", "6C"]);
     expect(useStore.getState().ws.classes[0].levelId).toBeNull(); // elle a des cours : rien n'est perdu
     expect(useStore.getState().ws.teachers[0].lessons).toHaveLength(2);
-    await u.click(six.getByLabelText("Retirer 6eC")); // sans cours : supprimée
+    await u.click(six.getByLabelText("Retirer 6C")); // sans cours : supprimée
     expect(useStore.getState().ws.classes).toHaveLength(3);
   });
 });

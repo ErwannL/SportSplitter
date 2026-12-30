@@ -174,14 +174,14 @@ LABELS = {
            "cycles": "4 périodes", "who": "Qui est où", "period": "Période", "day": "Jour", "time": "Heure",
            "teacher": "Professeur", "class": "Classe", "sport": "Sport", "place": "Lieu", "nobody": "à désigner",
            "session": "Séance", "year": "Toute l'année", "outside": "dehors", "lines": "Lignes",
-           "ab": "x/y : semaine A / semaine B",
+           "ab": "x/y : semaine A / semaine B", "with": "avec",
            "Q1": "Sept - Nov", "Q2": "Déc - Janv", "Q3": "Févr - Mars", "Q4": "Avr - Juin"},
     "en": {"hours": "Hours", "level": "Level", "mode": "Organisation", "broken": "Broken rules",
            "summary": "Summary", "solution": "Solution", "week": "Week", "trimestre": "Term", "semestre": "Semester",
            "cycles": "4 periods", "who": "Who is where", "period": "Period", "day": "Day", "time": "Time",
            "teacher": "Teacher", "class": "Class", "sport": "Sport", "place": "Place", "nobody": "to assign",
            "session": "Session", "year": "Whole year", "outside": "outside", "lines": "Lines",
-           "ab": "x/y: week A / week B",
+           "ab": "x/y: week A / week B", "with": "with",
            "Q1": "Sep - Nov", "Q2": "Dec - Jan", "Q3": "Feb - Mar", "Q4": "Apr - Jun"},
 }
 
@@ -415,8 +415,8 @@ def teacher_template() -> bytes:
     wb = Workbook()
     wb.remove(wb.active)
     days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi"]
-    example = {(0, 0): "6eA", (0, 1): "6eA", (3, 0): "6eA", (3, 1): "6eA", (1, 2): "5eB", (1, 3): "5eB",
-               (4, 7): "5eB sem. A"}
+    example = {(0, 0): "6A", (0, 1): "6A", (3, 0): "6A", (3, 1): "6A", (1, 2): "5B", (1, 3): "5B",
+               (4, 7): "5B sem. A"}
     for i in range(5):
         sh = wb.create_sheet(f"Prof {i + 1}")
         sh.append(["Professeur", f"Prof {i + 1}"])
@@ -427,8 +427,8 @@ def teacher_template() -> bytes:
             sh.cell(2, c).fill, sh.cell(2, c).font = HEAD_FILL, HEAD_FONT
             sh.column_dimensions[get_column_letter(c)].width = 16
         sh.cell(14, 1, "Une feuille par professeur (ou un fichier par professeur). Écrivez la classe dans chaque case "
-                       "où elle a EPS : 6eA, 5eB… Deux classes ensemble : « 6eA, 6eB ». Une semaine sur deux : "
-                       "« 5eB sem. A ». Supprimez les feuilles inutiles et l'exemple de la première.")
+                       "où elle a EPS : 6A, 5B… Deux classes ensemble : « 6A, 6B ». Une semaine sur deux : "
+                       "« 5B sem. A ». Supprimez les feuilles inutiles et l'exemple de la première.")
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()

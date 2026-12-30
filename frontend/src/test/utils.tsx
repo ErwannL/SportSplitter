@@ -70,7 +70,7 @@ export const ADMIN_ME: Me = {
 
 export const profMe = (): Me => ({ sub: "u2", email: "prof@example.org", name: "Prof", role: "prof", permissions: [] });
 
-/** Emplois du temps de deux profs : Ada a 6eA le lundi (semaine A : aussi 5eB le mardi), Bob a 6eA + 6eB le mardi. */
+/** Emplois du temps de deux profs : Ada a 6A le lundi (semaine A : aussi 5B le mardi), Bob a 6A + 6B le mardi. */
 export const fixedWs = (): Workspace => {
   const ws = readyWs();
   return {
@@ -82,9 +82,9 @@ export const fixedWs = (): Workspace => {
       fileName: "",
     },
     classes: [
-      { id: "a", name: "6eA", levelId: "l6" },
-      { id: "b", name: "6eB", levelId: "l6" },
-      { id: "c", name: "5eB", levelId: "l5" },
+      { id: "a", name: "6A", levelId: "l6" },
+      { id: "b", name: "6B", levelId: "l6" },
+      { id: "c", name: "5B", levelId: "l5" },
     ],
     teachers: [
       {

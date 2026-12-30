@@ -78,7 +78,7 @@ def test_warnings_name_the_level_once_and_violations_name_the_classes():
     assert res.status == "relaxed" and [i.code for i in res.issues].count("barrette_capacity") == 1
     assert next(i for i in res.issues if i.code == "barrette_capacity").target == "r"
     v = res.solutions[0].violations[0]
-    assert v.level_id == "L" and v.params["level"] in {"6eA", "6eB", "6eC"} and v.params["level"] in v.message
+    assert v.level_id == "L" and v.params["level"] in {"6A", "6B", "6C"} and v.params["level"] in v.message
 
 
 def test_too_small_a_place_is_explained():
@@ -195,7 +195,7 @@ def test_the_old_setting_becomes_named_classes():
                       {"id": "c", "name": "5e", "groups": 3}, {"id": "d", "name": "4e"}],
            "classes": [{"id": "x", "name": "5eA", "levelId": "c"}], "settings": {"maxSolutions": 200}}
     ws = Workspace(**raw)
-    assert [c.name for c in ws.classes] == ["5eA", "6eA", "6eB", "Terminale A", "Terminale B"]
+    assert [c.name for c in ws.classes] == ["5A", "6A", "6B", "Terminale A", "Terminale B"]
     assert ws.settings.max_solutions == 30 and len(raw["classes"]) == 1
     assert len(Workspace(**{**raw, "preferences": {"scheduling": "fixed"}}).classes) == 1
     with pytest.raises(ValidationError):
@@ -204,11 +204,11 @@ def test_the_old_setting_becomes_named_classes():
 
 def test_classes_left_out_or_named_twice_are_reported():
     ws = school(3)
-    ws.classes[1].name = "6eA"
-    assert next(i for i in validate(ws) if i.code == "duplicate_class").params["classes"] == "6eA"
+    ws.classes[1].name = "6A"
+    assert next(i for i in validate(ws) if i.code == "duplicate_class").params["classes"] == "6A"
     ws.preferences.scheduling = "fixed"
     ws.teachers = [Teacher(id="t", name="T", lessons=[Lesson(day="Lundi", start=480, end=540, classIds=["c0"])])]
-    assert next(i for i in validate(ws) if i.code == "class_no_lesson").params["classes"] == "6eA, 6eC"
+    assert next(i for i in validate(ws) if i.code == "class_no_lesson").params["classes"] == "6A, 6C"
 
 
 # ------------------------------------------------------------- professeur par jour

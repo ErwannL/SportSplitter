@@ -23,13 +23,31 @@ CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 @dataclass
 class Course:
-    """Les cours d'un professeur à une heure : semaine -> classes, et (semaine, numéro de période) -> sport et lieu."""
+    """Les cours d'un professeur à une heure : semaine -> classes, et (semaine, numéro de période) -> sport, lieu et classes en
+    barrette avec elles."""
 
     row: int
     end: int
     classes: dict[int, list[str]] = field(default_factory=dict)
-    lines: dict[tuple[int, int], tuple[str, Place]] = field(default_factory=dict)
+    lines: dict[tuple[int, int], tuple[str, Place, set[str]]] = field(default_factory=dict)
     count: int = 0  # nombre de périodes dans l'année
+
+
+def partners(ws: Workspace, sol: Solution, segment: str | None = None):
+    """Barrette : pour une séance, les autres classes qui font le même sport au même endroit et au même moment."""
+    paired, names = {s.id for s in ws.sports if s.barrette}, {c.id: c.name for c in ws.classes}
+    there: dict[tuple, list] = {}
+    for a in sol.assignments:
+        if a.sport_id in paired and a.class_id in names:
+            for pl in a.placements:
+                there.setdefault((a.sport_id, pl.place_id, a.week, a.day), []).append((a, set(pl.teacher_ids)))
+
+    def of(a, pl) -> set[str]:
+        when = {segment} if segment else set(PERIODS[a.period])
+        return {names[b.class_id] for b, who in there.get((a.sport_id, pl.place_id, a.week, a.day), [])
+                if b.class_id != a.class_id and not who & set(pl.teacher_ids) and when & set(PERIODS[b.period])
+                and a.row < b.row + b.span and b.row < a.row + a.span}
+    return of
 
 
 def year_table(ws: Workspace, sol: Solution, segment: str | None = None, teacher: str | None = None) -> tuple[list[int], list[tuple[int, dict[tuple[int, int], tuple[str, Course]]]]]:
@@ -37,7 +55,7 @@ def year_table(ws: Workspace, sol: Solution, segment: str | None = None, teacher
     ``segment`` : une seule période de l'année ; ``teacher`` : un seul professeur."""
     classes, levels = {c.id: c.name for c in ws.classes}, {lv.id: lv for lv in ws.levels}
     sports, places = {s.id: s.name for s in ws.sports}, {p.id: p for p in ws.places}
-    order = {t.id: i for i, t in enumerate(ws.teachers)}
+    order, others = {t.id: i for i, t in enumerate(ws.teachers)}, partners(ws, sol, segment)
     found: dict[tuple[int, int, str], Course] = {}
     for a in sol.assignments:
         if segment and segment not in PERIODS[a.period]:
@@ -50,7 +68,9 @@ def year_table(ws: Workspace, sol: Solution, segment: str | None = None, teacher
                 c.end, c.count = max(c.end, a.row + a.span), max(c.count, len(periods))
                 if name not in c.classes.setdefault(a.week, []):
                     c.classes[a.week].append(name)
-                c.lines[a.week, periods.index(a.period)] = (sports[a.sport_id], places[pl.place_id])
+                key = a.week, periods.index(a.period)
+                known = c.lines[key][2] if key in c.lines else set()
+                c.lines[key] = (sports[a.sport_id], places[pl.place_id], known | others(a, pl))
 
     lanes = [0] * len(ws.timetable.days)  # type: ignore[union-attr]
     blocks = []
@@ -73,7 +93,7 @@ def year_table(ws: Workspace, sol: Solution, segment: str | None = None, teacher
 
 
 def by_week(values: list[str]) -> str:
-    """Semaine A / semaine B : « 4eF/4eD », « /3eC » (semaine B seulement), ou une seule fois si c'est pareil."""
+    """Semaine A / semaine B : « 4F/4D », « /3C » (semaine B seulement), ou une seule fois si c'est pareil."""
     return values[0] if len(set(values)) == 1 else "/".join(values)
 
 
@@ -102,13 +122,19 @@ def _paint(cell, colors: list[str]) -> None:
                                                                    Stop(colors[-1], 0.55), Stop(colors[-1], 1))))
 
 
-def _course_text(found: list[tuple[str, Place] | None], detail: bool):
-    """Sport (et lieu) d'une case. Semaines A et B différentes : l'une sous l'autre, chacune lisible sur sa couleur."""
+def _course_text(found: list[tuple[str, Place, set[str]] | None], detail: bool, together: str):
+    """Sport (et lieu) d'une case, et les classes en barrette avec elle. Semaines A et B différentes : l'une sous l'autre, chacune lisible sur sa couleur."""
+    def pals(*lines) -> str:
+        who = by_week([", ".join(sorted(x[2])) for x in lines if x] or [""])
+        return f"\n{together} {who}" if who else ""
+
     names = [(f"{x[0]}\n{x[1].name}" if detail else x[0]) if x else "" for x in found]
     if len({(x[0], x[1].id) if x else None for x in found}) == 1 or not all(found):
-        return by_week(names) if not detail or all(found) else "\n".join(f"{'AB'[w]} : {n}" for w, n in enumerate(names) if n)
+        return (by_week(names) if not detail or all(found) else
+                "\n".join(f"{'AB'[w]} : {n}" for w, n in enumerate(names) if n)) + pals(*found)
     if detail:
-        names = [f"{'AB'[w]} : {x[0]}\n{x[1].name}" for w, x in enumerate(found) if x]
+        names = [f"{'AB'[w]} : {n}" for w, n in enumerate(names)]
+    names = [n + pals(x) for n, x in zip(names, found, strict=True)]
     return CellRichText(*[TextBlock(InlineFont(b=True, sz=11, color=_text_color(x[1].color)), n + ("" if w or detail else "/") + ("" if w else "\n"))
                           for w, (x, n) in enumerate(zip(found, names, strict=True)) if x])
 
@@ -155,7 +181,7 @@ def write_year(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], lang
             put(top + 1, col, who + other, 14 if not other else 11)
             for i in range(course.count):
                 found = [course.lines.get((w, i)) for w in weeks]
-                cell = put(top + 2 + i, col, _course_text(found, detail))
+                cell = put(top + 2 + i, col, _course_text(found, detail, labels["with"]))
                 _paint(cell, [_hex(x[1].color) for x in found if x] or ["FFFFFF"])
         for r in range(top, top + 2 + count):  # la hauteur suit la case la plus remplie
             text = max(_height(str(sheet.cell(r, c).value or "")) for c in range(2, last + 1))

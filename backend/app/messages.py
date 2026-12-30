@@ -56,6 +56,10 @@ FR: dict[str, str] = {
                       "demandé pour {teachers} : tout tiendrait en barrette."),
     "priority_overload": ("Trop de classes ont cours en même temps pour que chacune fasse {sports} dans l'année : "
                           "tout tiendrait si ce n'était pas obligatoire."),
+    "way_room": "Pour que tout tienne, il suffit d'accepter {count} classes en même temps en {sport} dans « {place} ».",
+    "way_sport": "Pour que tout tienne, il suffit d'ajouter {sport} aux sports des {level}.",
+    "barrette_never": ("« {sport} » : pas de barrette possible pour {classes}. Aucune autre classe qui peut en faire avec "
+                       "elles n'a cours à la même heure."),
     "no_teacher": "Aucun professeur disponible pour « {level} » à « {place} » ({period}).",
     "sport_shared": ("« {sport} » : ses lieux ne peuvent recevoir que {count} classe(s) de « {level} » dans l'année, "
                      "sur {need}. Les autres referont un de leurs autres sports."),
@@ -121,6 +125,10 @@ EN: dict[str, str] = {
                       "would fit if paired."),
     "priority_overload": ("Too many classes have lessons at the same time for each of them to do {sports} in the "
                           "year: everything would fit if it were not mandatory."),
+    "way_room": "Everything fits if “{place}” takes {count} classes at once for {sport}.",
+    "way_sport": "Everything fits if {sport} is added to the sports of {level}.",
+    "barrette_never": ("“{sport}”: no pairing possible for {classes}. No other class that could join them has a lesson "
+                       "at the same time."),
     "no_teacher": "No teacher available for “{level}” at “{place}” ({period}).",
     "sport_shared": ("“{sport}”: its places can only take {count} class(es) of “{level}” in the year, out of {need}. "
                      "The others will do one of their other sports again."),

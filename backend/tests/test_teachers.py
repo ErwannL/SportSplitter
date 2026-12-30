@@ -9,7 +9,7 @@ from collections import Counter
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from app import teachers_io
+from app import fixed, teachers_io
 from app.debug import summary
 from app.excel_io import export_solutions, parse_timetable, sheet_name, teacher_template
 from app.fixed import courses
@@ -84,15 +84,15 @@ def test_split_class(text, expected):
 
 def test_read_cell():
     read = teachers_io.read_cell
-    assert read("6eA", []) == ([("6e", "6eA")], "all", [])
-    assert read("EPS\n6ème A", []) == ([("6e", "6eA")], "all", [])
-    assert read("6eA, 6eB", [])[0] == [("6e", "6eA"), ("6e", "6eB")]
-    assert read("5eB sem. A", []) == ([("5e", "5eB")], "A", [])
+    assert read("6eA", []) == ([("6e", "6A")], "all", [])
+    assert read("EPS\n6ème A", []) == ([("6e", "6A")], "all", [])
+    assert read("6eA, 6eB", [])[0] == [("6e", "6A"), ("6e", "6B")]
+    assert read("5eB sem. A", []) == ([("5e", "5B")], "A", [])
     assert read("5eB (semaine B)", [])[1] == "B"
     assert read("3e1", [])[0] == [("3e", "3e 1")]
     assert read("2nde 4", [])[0] == [("2nde", "2nde 4")]
     assert read("CM1 B", ["CM1", "CM"])[0] == [("CM1", "CM1 B")]
-    assert read("Gymnase 6eA Dupont", []) == ([("6e", "6eA")], "all", [])
+    assert read("Gymnase 6eA Dupont", []) == ([("6e", "6A")], "all", [])
     assert read("Réunion", []) == ([], "all", ["Réunion"])
     assert read("3e", [])[0] == [("3e", "3e")]
 
@@ -120,18 +120,18 @@ def test_import_several_files_at_once():
     lv = {x.name: x for x in ws.levels}
     assert lv["6e"].per_session and lv["6e"].mode == "trimestre"
     assert not lv["5e"].per_session and lv["5e"].mode == "cycles"
-    assert [c.name for c in ws.classes] == ["5eB", "6eA"]
+    assert [c.name for c in ws.classes] == ["5B", "6A"]
     assert ws.timetable.days == DAYS and len(ws.timetable.rows) == 10
-    assert res.teachers[0].classes == ["6eA"] and res.teachers[0].lessons == 2
+    assert res.teachers[0].classes == ["6A"] and res.teachers[0].lessons == 2
 
 
 def test_import_one_workbook_with_one_sheet_per_teacher():
-    wb = book({(0, 0): "6eA"}, title="Mme Martin")
-    book({(0, 0): "6eB"}, title="M. Petit", wb=wb)
-    book({(0, 1): "6eC"}, title="Feuil3", wb=wb)
+    wb = book({(0, 0): "6A"}, title="Mme Martin")
+    book({(0, 0): "6B"}, title="M. Petit", wb=wb)
+    book({(0, 1): "6C"}, title="Feuil3", wb=wb)
     wb.create_sheet("vide")
     book({(1, 1): "Réunion"}, title="Rien", wb=wb)
-    book({(1, 1): "6eA"}, title="Faux", wb=wb, hours=["matin"])
+    book({(1, 1): "6A"}, title="Faux", wb=wb, hours=["matin"])
     res = teachers_io.import_files(Workspace(), [("edt 2026.xlsx", data(wb))])
     assert [t.name for t in res.workspace.teachers] == ["Mme Martin", "M. Petit", "Professeur Feuil3"]
     assert [p.file for p in res.problems] == ["edt 2026.xlsx · Rien", "edt 2026.xlsx · Faux"]
@@ -139,7 +139,7 @@ def test_import_one_workbook_with_one_sheet_per_teacher():
 
 
 def test_import_bad_file_does_not_stop_the_others_and_same_names_are_kept_apart():
-    ok = data(book({(0, 0): "6eA"}))
+    ok = data(book({(0, 0): "6A"}))
     res = teachers_io.import_files(Workspace(), [("x.xlsx", b"nope"), ("edt.xlsx", ok), ("edt (1).xlsx", ok),
                                                  ("edt (2).xlsx", ok)])
     assert [t.name for t in res.workspace.teachers] == ["Professeur", "Professeur 2", "Professeur 3"]
@@ -149,20 +149,20 @@ def test_import_bad_file_does_not_stop_the_others_and_same_names_are_kept_apart(
 
 
 def test_teacher_name_label_without_name_falls_back_to_file():
-    res = teachers_io.import_files(Workspace(), [("Durand.xlsx", data(book({(0, 0): "6eA"}, head=["Professeur :"])))])
+    res = teachers_io.import_files(Workspace(), [("Durand.xlsx", data(book({(0, 0): "6A"}, head=["Professeur :"])))])
     assert res.workspace.teachers[0].name == "Durand"
 
 
 def test_reimport_replaces_the_teacher_and_keeps_settings():
-    first = teachers_io.import_files(Workspace(), [("Durand.xlsx", data(book({(0, 0): "6eA", (0, 1): "6eB"})))])
+    first = teachers_io.import_files(Workspace(), [("Durand.xlsx", data(book({(0, 0): "6A", (0, 1): "6B"})))])
     ws = first.workspace
     ws.teachers[0].place_ids = ["gym"]
     ws.levels[0].sport_ids = ["foot"]
     ws.levels[0].name = "6ème"
-    again = teachers_io.import_files(ws, [("durand.xlsx", data(book({(1, 0): "6eA"})))]).workspace
+    again = teachers_io.import_files(ws, [("durand.xlsx", data(book({(1, 0): "6A"})))]).workspace
     assert len(again.teachers) == 1 and again.teachers[0].place_ids == ["gym"]
     assert [le.day for le in again.teachers[0].lessons] == ["Mardi"]
-    assert [c.name for c in again.classes] == ["6eA"] and len(again.levels) == 1  # 6eB n'est plus utilisée
+    assert [c.name for c in again.classes] == ["6A"] and len(again.levels) == 1  # 6B n'est plus utilisée
     assert ws.teachers[0].lessons[0].day == "Lundi"  # l'espace d'origine n'est pas modifié
 
 
@@ -171,7 +171,7 @@ def test_import_into_an_existing_grid_keeps_places_and_closed_cells():
     tt.days = ["Lundi", "Mardi"]
     ws = workspace(tt, [level("6e", ["foot"])], [], [
         place("gym", slots(tt)), place("pool", {"0-1": ["Q1"]}), place("never", {})])
-    wb = book({(0, 0): "6eA", (0, 1): "6eA", (2, 3): "6eA"}, days=["Lundi", "Mardi", "Samedi"],
+    wb = book({(0, 0): "6A", (0, 1): "6A", (2, 3): "6A"}, days=["Lundi", "Mardi", "Samedi"],
               hours=["8h - 8h30", "8h30 - 9h", "9h - 10h", "11h - 12h"])
     out = teachers_io.import_files(ws, [("Durand.xlsx", data(wb))]).workspace
     assert out.timetable.days == ["Lundi", "Mardi", "Samedi"] and out.preferences.saturday
@@ -186,7 +186,7 @@ def test_import_into_an_existing_grid_keeps_places_and_closed_cells():
 
 def test_break_between_rows_does_not_split_a_lesson_but_lunch_does():
     hours = ["8h - 8h55", "9h - 9h55", "10h10 - 11h05", "13h - 14h"]
-    wb = book({(0, 1): "6eA", (0, 2): "6eA", (0, 3): "6eA"}, hours=hours)
+    wb = book({(0, 1): "6A", (0, 2): "6A", (0, 3): "6A"}, hours=hours)
     ws = teachers_io.import_files(Workspace(), [("D.xlsx", data(wb))]).workspace
     assert [(le.start, le.end) for le in ws.teachers[0].lessons] == [(540, 665), (780, 840)]
     assert lesson_rows(ws.timetable, ws.teachers[0].lessons[0]) == (0, 1, 2, ["0-1", "0-2"])
@@ -195,7 +195,7 @@ def test_break_between_rows_does_not_split_a_lesson_but_lunch_does():
 
 def test_import_api(client):
     ws = client.get("/api/workspace").json()
-    files = [("files", ("A.xlsx", data(book({(0, 0): "6eA"})))), ("files", ("B.xlsx", data(book({(0, 0): "5eA"}))))]
+    files = [("files", ("A.xlsx", data(book({(0, 0): "6A"})))), ("files", ("B.xlsx", data(book({(0, 0): "5A"}))))]
     r = client.post("/api/teachers/import", files=files, data={"workspace": json.dumps(ws)})
     assert r.status_code == 200 and [t["name"] for t in r.json()["teachers"]] == ["A", "B"]
     assert client.get("/api/workspace").json()["teachers"] == []  # l'import n'enregistre rien lui-même
@@ -208,7 +208,7 @@ def test_import_api(client):
 def test_template_can_be_imported_back():
     res = teachers_io.import_files(Workspace(), [("modele.xlsx", teacher_template())])
     assert [t.name for t in res.workspace.teachers] == ["Prof 1"]
-    assert [c.name for c in res.workspace.classes] == ["5eB", "6eA"]
+    assert [c.name for c in res.workspace.classes] == ["5B", "6A"]
 
 
 def test_grid_without_known_day_names_or_readable_times():
@@ -216,13 +216,13 @@ def test_grid_without_known_day_names_or_readable_times():
     assert tt.days == ["J1", "J2"]
     tt.rows[0].start = "?"  # ligne illisible : abandonnée, les autres gardent leurs cases
     ws = workspace(tt, [], [], [])
-    out = teachers_io.import_files(ws, [("D.xlsx", data(book({(0, 1): "6eA"})))]).workspace
+    out = teachers_io.import_files(ws, [("D.xlsx", data(book({(0, 1): "6A"})))]).workspace
     assert out.timetable.days == ["Lundi", "J1", "J2"] and len(out.timetable.rows) == 10
 
 
 def test_new_levels_follow_the_school_order():
     ws = Workspace(levels=[level("Club", [])])
-    out = teachers_io.import_files(ws, [("D.xlsx", data(book({(0, 0): "3eA", (1, 0): "5eA", (2, 0): "6eA", (3, 0): "2nde 1"})))])
+    out = teachers_io.import_files(ws, [("D.xlsx", data(book({(0, 0): "3A", (1, 0): "5A", (2, 0): "6A", (3, 0): "2nde 1"})))])
     assert [lv.name for lv in out.workspace.levels] == ["Club", "6e", "5e", "3e", "2nde"]
 
 
@@ -248,7 +248,7 @@ def college(priority=False, **settings) -> Workspace:
                  sport("gym", ["dojo", "gymnase"]), sport("basket", ["gymnase", "stade", "salle"])]
     for lv in ws.levels:
         lv.sport_ids = [s.id for s in ws.sports]
-    ws.settings = Settings(**{"maxSolutions": 3, "timeLimit": 20, **settings})
+    ws.settings = Settings(**{"maxSolutions": 3, "timeLimit": 20, "allowRepeat": True, **settings})
     return ws
 
 
@@ -642,11 +642,11 @@ def test_one_column_per_teacher_in_each_day():
     out = teachers_io.import_files(Workspace(), [("EDT.xlsx", sheet_file(team_columns))])
     assert out.problems == []
     assert by_teacher(out) == {
-        "ALICE": [("Lundi", 8, 10, "all", ["6eB"]), ("Lundi", 10, 12, "A", ["3eA"]), ("Lundi", 10, 12, "B", ["3eE"]),
-                  ("Mardi", 8, 10, "B", ["3eC"]), ("Mardi", 13, 15, "all", ["4eA", "4eB"])],
-        "BOB": [("Lundi", 8, 10, "A", ["5eF"]), ("Lundi", 8, 10, "B", ["5eE"]), ("Lundi", 10, 12, "A", ["4eD"]),
-                ("Mardi", 10, 12, "all", ["5eA", "5eB"]), ("Mardi", 13, 15, "all", ["4eA", "4eB"])],
-        "CHLOE": [("Lundi", 13, 15, "all", ["6eA"]), ("Mardi", 8, 10, "all", ["6eE"])],
+        "ALICE": [("Lundi", 8, 10, "all", ["6B"]), ("Lundi", 10, 12, "A", ["3A"]), ("Lundi", 10, 12, "B", ["3E"]),
+                  ("Mardi", 8, 10, "B", ["3C"]), ("Mardi", 13, 15, "all", ["4A", "4B"])],
+        "BOB": [("Lundi", 8, 10, "A", ["5F"]), ("Lundi", 8, 10, "B", ["5E"]), ("Lundi", 10, 12, "A", ["4D"]),
+                ("Mardi", 10, 12, "all", ["5A", "5B"]), ("Mardi", 13, 15, "all", ["4A", "4B"])],
+        "CHLOE": [("Lundi", 13, 15, "all", ["6A"]), ("Mardi", 8, 10, "all", ["6E"])],
     }
     assert [r.label for r in out.workspace.timetable.rows] == ["8h – 10h", "10h – 12h", "13h45 – 15h45"]
     # rien n'est perdu en silence : une classe sans heure est signalée comme les autres textes
@@ -662,8 +662,8 @@ def test_teacher_columns_with_names_only_once_and_plain_hours():
             sh.append(row)
 
     assert by_teacher(teachers_io.import_files(Workspace(), [("a.xlsx", sheet_file(fill))])) == {
-        "Alice": [("Lundi", 8, 10, "all", ["6eA"]), ("Mardi", 10, 12, "all", ["6eA"])],
-        "Bob": [("Lundi", 8, 10, "all", ["6eB"]), ("Lundi", 10, 12, "all", ["5eA"]), ("Mardi", 8, 10, "all", ["5eA"])]}
+        "Alice": [("Lundi", 8, 10, "all", ["6A"]), ("Mardi", 10, 12, "all", ["6A"])],
+        "Bob": [("Lundi", 8, 10, "all", ["6B"]), ("Lundi", 10, 12, "all", ["5A"]), ("Mardi", 8, 10, "all", ["5A"])]}
 
 
 def test_one_table_per_teacher_below_or_beside():
@@ -680,11 +680,11 @@ def test_one_table_per_teacher_below_or_beside():
         sh.merge_cells("F3:F4")
 
     out = teachers_io.import_files(Workspace(), [("a.xlsx", sheet_file(fill))])
-    assert by_teacher(out) == {"Alice": [("Lundi", 8, 10, "all", ["6eA"]), ("Mardi", 10, 12, "all", ["6eB"])],
-                               "Bob": [("Lundi", 8, 10, "all", ["5eB"]), ("Mardi", 9, 10, "all", ["5eB"])],
-                               "Chloé": [("Mardi", 8, 10, "all", ["5eA"])],
-                               "Dan": [("Lundi", 8, 10, "all", ["4eA"])],
-                               "Professeur 5": [("Lundi", 8, 10, "all", ["3eA"])]}
+    assert by_teacher(out) == {"Alice": [("Lundi", 8, 10, "all", ["6A"]), ("Mardi", 10, 12, "all", ["6B"])],
+                               "Bob": [("Lundi", 8, 10, "all", ["5B"]), ("Mardi", 9, 10, "all", ["5B"])],
+                               "Chloé": [("Mardi", 8, 10, "all", ["5A"])],
+                               "Dan": [("Lundi", 8, 10, "all", ["4A"])],
+                               "Professeur 5": [("Lundi", 8, 10, "all", ["3A"])]}
     assert out.problems == []  # le dernier tableau est vide : rien à signaler
 
 
@@ -698,7 +698,7 @@ def test_wide_days_without_teacher_names_stay_one_teacher():
 
 def test_slash_means_week_a_then_week_b():
     read = teachers_io.read_weeks
-    a, b = [("5e", "5eF")], [("5e", "5eE")]
+    a, b = [("5e", "5F")], [("5e", "5E")]
     assert read("5F/5E", [], True) == ([(a, "A"), (b, "B")], [])
     assert read("/5F", []) == ([(a, "B")], [])
     assert read("5F /", []) == ([(a, "A")], [])
@@ -825,3 +825,57 @@ def test_year_keeps_each_teacher_in_the_same_column():
     assert lanes == [2, 0]
     # les deux avaient la première colonne : la première de la liste la garde
     assert [{lane: t for (_, lane), (t, _) in cells.items()} for _, cells in blocks] == [{0: "Ada"}, {0: "Bob"}, {0: "Ada", 1: "Bob"}]
+
+
+def test_class_names_are_short():
+    names = {"6eD": "6D", "6e e": "6E", "3 eB": "3B", "1reA": "1A", "2nde b": "2B", "6e": "6e", "6E": "6E", "1re": "1re",
+             "6e 1": "6e 1", "Terminale A": "Terminale A"}
+    assert {n: SchoolClass(id="x", name=n).name for n in names} == names
+    assert teachers_io.split_class("2B") == ("2nde", "B") and teachers_io.split_class("1A") == ("1re", "A")
+    # des classes déjà à lettres : « 6E » est la 6E, pas tout le niveau
+    ws = teachers_io.import_files(Workspace(), [("A.xlsx", data(book({(0, 0): "6eE"})))]).workspace
+    again = teachers_io.import_files(ws, [("A.xlsx", data(book({(0, 0): "6E"})))]).workspace
+    assert [c.name for c in again.classes] == ["6E"] and again.classes[0].id == ws.classes[0].id
+
+
+def test_never_twice_the_same_sport_and_what_to_change():
+    assert Settings().allow_repeat is False
+    # trois classes à la fois, une seule peut faire « s » : sur deux semestres, il manque une place
+    def ws(s_max=1, t_max=2, **must):
+        return small({"X": [at("a")], "Y": [at("b")], "Z": [at("c")]}, {"a": "6e", "b": "6e", "c": "6e"},
+                     [place("gym", FREE, capacity=2, sportCapacity={"s": s_max}), place("salle", FREE, capacity=2, sportCapacity={"t": t_max}),
+                      place("dojo", FREE)],
+                     [sport("s", ["gym"], **must), sport("t", ["salle", "gone"], **must), sport("u", ["dojo"], **must)],
+                     lv=[level("6e", ["s", "t"], mode="semestre")], allowRepeat=False)
+
+    def ideas(w):
+        res = solve(w)
+        assert res.status == "infeasible"
+        return {(i.code, i.params["sport"], i.params.get("count")) for i in res.issues if i.code.startswith("way_")}
+    assert ideas(ws()) == {("way_room", "S", 2), ("way_sport", "U", None)}
+    assert solve(ws(s_max=2)).status == "ok"
+    assert ideas(ws(priority=True)) == {("way_room", "S", 2)}  # trois sports obligatoires pour deux semestres : non
+    assert ("way_room", "S", 2) not in ideas(ws(t_max=1))  # un seul de ces changements ne suffit pas
+
+
+def test_ideas_stop_when_time_is_up_or_after_three(monkeypatch):
+    many = [sport(x, [f"p{x}"]) for x in "uvwx"]
+    ws = small({"X": [at("a")], "Y": [at("b")], "Z": [at("c")]}, {"a": "6e", "b": "6e", "c": "6e"},
+               [place("gym", FREE), place("salle", FREE), *[place(f"p{x}", FREE) for x in "uvwx"]],
+               [sport("s", ["gym"]), sport("t", ["salle"]), *many],
+               lv=[level("6e", ["s", "t"], mode="semestre")], allowRepeat=False)
+    assert sum(i.code == "way_sport" for i in solve(ws).issues) == 3
+    monkeypatch.setattr(fixed, "_ways", lambda ws, model, solver, real=fixed._ways: real(
+        ws.model_copy(update={"settings": ws.settings.model_copy(update={"time_limit": -1})}), model, solver))
+    assert not any(i.code == "way_sport" for i in solve(ws).issues)
+
+
+def test_pairing_is_written_and_impossible_ones_are_named():
+    s, t = sport("s", ["gym"], barrette=True), sport("t", ["gym"])
+    ws = small({"X": [at("a")], "Y": [at("b")], "Z": [at("c", start=540, end=600)]}, {"a": "6e", "b": "6e", "c": "6e"},
+               [place("gym", FREE, capacity=2)], [s, t], allowRepeat=False)
+    res = solve(ws)
+    assert [i.params["classes"] for i in res.issues if i.code == "barrette_never"] == ["c"]
+    shown = [str(v) for r in load_workbook(io.BytesIO(export_solutions(ws, res.solutions[:1]))).worksheets[0].iter_rows(values_only=True)
+             for v in r if v and "avec" in str(v)]
+    assert sorted(shown) == ["S\navec a", "S\navec b"]

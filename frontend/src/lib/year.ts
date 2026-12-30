@@ -1,4 +1,4 @@
-import type { Place, Segment, Solution, Workspace } from "../types";
+import type { Assignment, Place, Segment, Solution, Workspace } from "../types";
 import { MODE_PERIODS, PERIODS } from "./periods";
 import { EVERYONE, type Filter } from "./filter";
 
@@ -6,6 +6,8 @@ import { EVERYONE, type Filter } from "./filter";
 export interface YearLine {
   sport: string;
   place: Place;
+  /** classes en barrette avec celle-ci */
+  pals: string[];
 }
 
 export interface YearCourse {
@@ -35,6 +37,14 @@ export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYON
   const sports = new Map(ws.sports.map((s) => [s.id, s.name]));
   const places = new Map(ws.places.map((p) => [p.id, p]));
   const found = new Map<string, YearCourse & { row: number; day: number; id: string }>();
+  const paired = new Set(ws.sports.filter((s) => s.barrette).map((s) => s.id));
+  /** Barrette : les autres classes au même endroit, au même moment, avec un autre prof. */
+  const partners = (a: Assignment, placeId: string, teacher: string) =>
+    !paired.has(a.sportId) ? [] : sol.assignments.filter((b) =>
+      b.classId !== a.classId && b.sportId === a.sportId && b.week === a.week && b.day === a.day && a.row < b.row + b.span && b.row < a.row + a.span &&
+      b.placements.some((p) => p.placeId === placeId && !p.teacherIds?.includes(teacher)) &&
+      PERIODS[a.period].some((s) => (!seg || s === seg) && PERIODS[b.period].includes(s)),
+    ).flatMap((b) => classes.get(b.classId ?? "") ?? []);
   for (const a of sol.assignments) {
     const level = levels.get(a.levelId);
     if (!level || (seg && !PERIODS[a.period].includes(seg))) continue; // niveau supprimé depuis le calcul, ou autre période
@@ -53,7 +63,10 @@ export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYON
         c.count = Math.max(c.count, periods.length);
         const name = classes.get(a.classId ?? "") ?? level.name;
         c.classes[a.week] = [...new Set([...(c.classes[a.week] ?? []), name])];
-        (c.lines[a.week] ??= [])[periods.indexOf(a.period)] = { sport: sports.get(a.sportId) ?? "?", place };
+        const line = (c.lines[a.week] ??= []);
+        const i = periods.indexOf(a.period);
+        const pals = [...new Set([...(line[i]?.pals ?? []), ...partners(a, p.placeId, id)])].sort();
+        line[i] = { sport: sports.get(a.sportId) ?? "?", place, pals };
       }
     }
   }
@@ -79,5 +92,5 @@ export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYON
   return { lanes, blocks };
 }
 
-/** Semaine A / semaine B : « 4eF/4eD », « /3eC » (semaine B seulement), ou une seule fois si c'est pareil. */
+/** Semaine A / semaine B : « 4F/4D », « /3C » (semaine B seulement), ou une seule fois si c'est pareil. */
 export const byWeek = (values: string[]) => (new Set(values).size === 1 ? values[0] : values.join("/"));

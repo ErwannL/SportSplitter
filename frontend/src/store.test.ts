@@ -120,9 +120,9 @@ describe("store", () => {
       { ...readyWs().levels[0], groups: 2 },
       { ...readyWs().levels[1], groups: 3 },
     ];
-    const classes = [{ id: "x", name: "5eA", levelId: "l5" }];
+    const classes = [{ id: "x", name: "5A", levelId: "l5" }];
     const ws = hydrate({ levels, classes });
-    expect(ws.classes.map((c) => c.name)).toEqual(["5eA", "6eA", "6eB"]);
+    expect(ws.classes.map((c) => c.name)).toEqual(["5A", "6A", "6B"]);
     expect(ws.levels[0]).not.toHaveProperty("groups");
     expect(hydrate({ levels, classes, preferences: { ...readyWs().preferences, scheduling: "fixed" } }).classes).toEqual(classes);
   });
@@ -174,7 +174,7 @@ describe("profs et classes", () => {
     load();
     expect(st().addClass(" 6EA ", "l5")).toBe("a");
     expect(st().ws.classes[0].levelId).toBe("l5");
-    st().addClass("4eA", null);
+    st().addClass("4A", null);
     expect(st().ws.classes).toHaveLength(4);
     st().removeLevel("l5");
     expect(st().ws.classes.map((c) => c.levelId)).toEqual([null, "l6", null, null]);
@@ -185,7 +185,7 @@ describe("profs et classes", () => {
     expect(st().ws.levels).toMatchObject([{ mode: "trimestre", perSession: true }, { mode: "cycles", perSession: false }]);
   });
   it("applique un import sans toucher aux sports, et garde l'espace si rien n'a été lu", () => {
-    const report = { teachers: [{ id: "t1", name: "Ada", lessons: 2, classes: ["6eA"] }], ignored: [], problems: [] };
+    const report = { teachers: [{ id: "t1", name: "Ada", lessons: 2, classes: ["6A"] }], ignored: [], problems: [] };
     useStore.setState({ ws: { ...emptyWorkspace(), sports: readyWs().sports } });
     st().applyImport({ workspace: { ...fixedWs(), sports: [] }, ...report });
     expect(st().ws.teachers).toHaveLength(2);

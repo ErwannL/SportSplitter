@@ -367,9 +367,9 @@ describe("PlanningPage : emplois du temps des profs", () => {
   it("affiche les cours de tous les profs en parallèle, sans ouvrir ni fermer de case", async () => {
     setWs(fixedWs());
     renderAt(<PlanningPage />);
-    expect(screen.getAllByText("6eA")).toHaveLength(2);
-    expect(screen.getByText("6eA + 6eB").parentElement).toHaveTextContent("Bob");
-    expect(screen.getByText("5eB").parentElement).toHaveTextContent("5eB (A) · Ada");
+    expect(screen.getAllByText("6A")).toHaveLength(2);
+    expect(screen.getByText("6A + 6B").parentElement).toHaveTextContent("Bob");
+    expect(screen.getByText("5B").parentElement).toHaveTextContent("5B (A) · Ada");
     fireEvent.pointerDown(screen.getByText("Fermé").parentElement!);
     expect(useStore.getState().ws.timetable!.cells[2].closed).toBe(true);
     expect(screen.queryByLabelText("Retirer l'emploi du temps")).toBeNull();
@@ -387,21 +387,21 @@ describe("PlanningPage : emplois du temps des profs", () => {
     const u = userEvent.setup();
     // d'abord toute l'année d'un coup, puis période par période
     const year = screen.getByRole("table", { name: "Toute l'année" });
-    expect(within(year).getByTitle("6eA · Foot · Stade")).toHaveTextContent("Foot");
+    expect(within(year).getByTitle("6A · Foot · Stade")).toHaveTextContent("Foot");
     expect(within(year).getAllByText("8h – 9h")).toHaveLength(2); // Bob finit avant Ada, lundi et mardi
     await u.click(screen.getByText("Par période"));
     expect(screen.queryByRole("table", { name: "Toute l'année" })).toBeNull();
     const lines = () => within(screen.getByRole("table", { name: "Qui est où" })).getAllByRole("row").slice(1).map((r) => r.textContent);
-    expect(lines()).toEqual(["Lundi8h – 10hAda6eAFootStade", "Lundi8h – 9hBob6eBFootStade", "Mardi8h – 9h?6eFootStade"]);
+    expect(lines()).toEqual(["Lundi8h – 10hAda6AFootStade", "Lundi8h – 9hBob6BFootStade", "Mardi8h – 9h?6eFootStade"]);
     const select = screen.getByLabelText("Afficher");
     await u.selectOptions(select, "teacher:t1");
-    expect(lines()).toEqual(["Lundi8h – 10hAda6eAFootStade"]);
+    expect(lines()).toEqual(["Lundi8h – 10hAda6AFootStade"]);
     // même tableau que l'année, avec le lieu en plus
-    expect(within(screen.getByRole("table", { name: "Sept – Nov" })).getByTitle("6eA · Foot · Stade")).toHaveTextContent("FootStade");
+    expect(within(screen.getByRole("table", { name: "Sept – Nov" })).getByTitle("6A · Foot · Stade")).toHaveTextContent("FootStade");
     await u.selectOptions(select, "class:c");
     expect(lines()).toEqual([]);
     await u.click(screen.getByText("Semaine B"));
-    expect(lines()).toEqual(["Mardi9h – 10hà désigner5eBFootStade"]);
+    expect(lines()).toEqual(["Mardi9h – 10hà désigner5BFootStade"]);
     await u.selectOptions(select, "place:p1");
     expect(lines()).toHaveLength(1);
     // récapitulatif : une ligne par classe, 4 périodes
@@ -413,10 +413,10 @@ describe("PlanningPage : emplois du temps des profs", () => {
     const sol = fixedSolution();
     sol.weeks = 1;
     sol.assignments = [at("b", ["t1"]), at("a", ["t1"], { placements: [{ placeId: "p1", teacherIds: ["t1"] }] })];
-    expect(slotItems(fixedWs(), sol, "Q1", 0).map((x) => x.level)).toEqual(["6eA", "6eB"]);
+    expect(slotItems(fixedWs(), sol, "Q1", 0).map((x) => x.level)).toEqual(["6A", "6B"]);
     useStore.setState({ result: result({ solutions: [sol] }) });
     renderAt(<PlanningPage />);
-    expect(screen.getAllByText("6eA").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("6A").length).toBeGreaterThan(0);
   });
   it("SportSplitter place les séances : la grille dit aussi quel prof", () => {
     const ws = fixedWs();
@@ -427,6 +427,6 @@ describe("PlanningPage : emplois du temps des profs", () => {
     useStore.setState({ result: result({ solutions: [sol] }) });
     renderAt(<PlanningPage />);
     expect(screen.queryByText("Toute l'année")).toBeNull();
-    expect(screen.getByTitle("6eA · Foot · Stade · Ada · 8h – 9h")).toHaveTextContent("Ada");
+    expect(screen.getByTitle("6A · Foot · Stade · Ada · 8h – 9h")).toHaveTextContent("Ada");
   });
 });

@@ -11,7 +11,7 @@ import { useImport } from "../lib/importing";
 import { lessonsAt, paintLesson, weeklyMinutes } from "../lib/teachers";
 import { otherNames } from "../lib/text";
 import { useT } from "../prefs";
-import { className, freeName, useStore } from "../store";
+import { className, levelOf, freeName, useStore } from "../store";
 import type { Lesson, LessonWeek, Preferences, Teacher } from "../types";
 
 /** Pinceau : les classes choisies et la semaine ; aucune classe = effacer. */
@@ -142,8 +142,8 @@ function ClassBrush({ brush, onChange }: { brush: Brush; onChange: (b: Brush) =>
   const create = () => {
     const clean = className(name);
     if (!clean) return;
-    // « 6eA » va dans le niveau « 6e » s'il existe
-    const known = [...ws.levels].sort((a, b) => b.name.length - a.name.length).find((l) => clean.toLowerCase().startsWith(l.name.toLowerCase()));
+    // « 6A » va dans le niveau « 6e » s'il existe
+    const known = levelOf(ws.levels, clean);
     onChange({ ...brush, classIds: [addClass(clean, known?.id ?? null)] });
     setName("");
   };

@@ -23,7 +23,7 @@ describe("TeachersPage", () => {
     const f = mockFetch(async () =>
       jsonRes({
         workspace: fixedWs(),
-        teachers: [{ id: "t1", name: "Ada", lessons: 2, classes: ["6eA", "5eB"] }],
+        teachers: [{ id: "t1", name: "Ada", lessons: 2, classes: ["6A", "5B"] }],
         ignored: [{ teacher: "Ada", day: "Lundi", time: "13h", text: "AS" }],
         problems: [{ file: "x.xlsx", message: "Fichier Excel illisible." }],
       }),
@@ -37,7 +37,7 @@ describe("TeachersPage", () => {
     const report = await screen.findByRole("status");
     expect((f.mock.calls[0][1]!.body as FormData).getAll("files")).toHaveLength(2);
     expect(report).toHaveTextContent("1 emploi(s) du temps importé(s)");
-    expect(report).toHaveTextContent("Ada · 2 cours : 6eA, 5eB");
+    expect(report).toHaveTextContent("Ada · 2 cours : 6A, 5B");
     expect(report).toHaveTextContent("Fichier Excel illisible.");
     expect(report).toHaveTextContent("« AS » · Ada, Lundi 13h");
     await u.click(within(report).getByLabelText("Fermer"));
@@ -106,9 +106,9 @@ describe("TeachersPage", () => {
     setWs(fixedWs());
     renderAt(<TeachersPage />);
     const u = userEvent.setup();
-    expect(cell("t1", 1, 0)).toHaveTextContent("5eB (A)");
-    expect(cell("t2", 1, 2)).toHaveTextContent("6eA + 6eB");
-    await u.click(screen.getByRole("button", { name: "6eB" }));
+    expect(cell("t1", 1, 0)).toHaveTextContent("5B (A)");
+    expect(cell("t2", 1, 2)).toHaveTextContent("6A + 6B");
+    await u.click(screen.getByRole("button", { name: "6B" }));
     fireEvent.pointerEnter(cell("t1", 1, 2)); // sans clic : rien
     fireEvent.pointerDown(cell("t1", 1, 1));
     fireEvent.pointerEnter(cell("t1", 1, 2));
@@ -117,7 +117,7 @@ describe("TeachersPage", () => {
     fireEvent.pointerDown(cell("t1", 1, 1));
     fireEvent.pointerUp(window);
     expect(ws().teachers[0].lessons.at(-1)).toMatchObject({ start: 600, end: 660 });
-    await u.click(screen.getByRole("button", { name: "6eB" })); // désélectionne : gomme
+    await u.click(screen.getByRole("button", { name: "6B" })); // désélectionne : gomme
     expect(screen.getByRole("button", { name: "Effacer" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.pointerDown(cell("t1", 1, 2));
     expect(ws().teachers[0].lessons).toHaveLength(2);
@@ -127,11 +127,11 @@ describe("TeachersPage", () => {
     renderAt(<TeachersPage />);
     const u = userEvent.setup();
     const input = screen.getByLabelText("Nouvelle classe…");
-    await u.type(input, "{Enter}5eC{Enter}");
-    expect(ws().classes.at(-1)).toMatchObject({ name: "5eC", levelId: "l5" });
+    await u.type(input, "{Enter}5C{Enter}");
+    expect(ws().classes.at(-1)).toMatchObject({ name: "5C", levelId: "l5" });
     await u.selectOptions(screen.getByLabelText("Semaine"), "B");
     fireEvent.pointerDown(cell("t1", 1, 0));
-    expect(cell("t1", 1, 0)).toHaveTextContent("5eB (A)5eC (B)");
+    expect(cell("t1", 1, 0)).toHaveTextContent("5B (A)5C (B)");
     await u.type(input, "Club{Enter}");
     expect(ws().classes.at(-1)).toMatchObject({ name: "Club", levelId: null });
     await u.click(screen.getByRole("button", { name: "Effacer" }));

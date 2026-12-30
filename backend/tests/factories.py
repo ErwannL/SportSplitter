@@ -52,6 +52,6 @@ def sport(sid, places, priority=False, barrette=False, mixed=False) -> Sport:
 
 
 def workspace(tt, levels, sports, places, **settings) -> Workspace:
-    base = {"maxSolutions": 5, "timeLimit": 5}
+    base = {"maxSolutions": 5, "timeLimit": 5, "allowRepeat": True}
     base.update(settings)
     return Workspace(timetable=tt, levels=levels, sports=sports, places=places, settings=Settings(**base))

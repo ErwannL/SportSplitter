@@ -5,7 +5,8 @@ import { ClassesPage } from "../pages/Classes";
 import { PlacesPage } from "../pages/Places";
 import { SportsPage } from "../pages/Sports";
 import { TeachersPage } from "../pages/Teachers";
-import { className, freeName, useStore } from "../store";
+import { className, freeName, levelOf, useStore } from "../store";
+import type { Level } from "../types";
 import { fixedWs, readyWs, renderAt, setWs } from "../test/utils";
 import { Layout } from "./Layout";
 
@@ -102,6 +103,9 @@ describe("moins de clics", () => {
   });
   it("noms libres et noms de classes", () => {
     expect(freeName((n) => `Sport ${n}`, ["sport 3", "Foot"])).toBe("Sport 4");
-    expect(["6E", "6 e", "6a", "6e", "6eE", "Club"].map(className)).toEqual(["6eE", "6 e", "6eA", "6e", "6eE", "Club"]);
+    expect(["6E", "6 e", "6a", "6e", "6eE", "Club"].map(className)).toEqual(["6E", "6 e", "6A", "6e", "6E", "Club"]);
+    expect(["1reA", "2nde b", "3 E"].map(className)).toEqual(["1A", "2B", "3E"]);
+    const levels = ["6e", "CM1", "2nde", "6e SEGPA"].map((name) => ({ id: name, name })) as Level[];
+    expect(["6A", "CM1 B", "2B", "5A", "Club"].map((n) => levelOf(levels, n)?.id)).toEqual(["6e", "CM1", "2nde", undefined, undefined]);
   });
 });

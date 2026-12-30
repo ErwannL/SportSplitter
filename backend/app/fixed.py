@@ -136,8 +136,20 @@ class _Fixed:
         for (lid, count, needed), names in self.few.items():  # une ligne par niveau, pas une par classe
             self.issues.append(issue("few_sports", severity="warning" if cfg.allow_repeat else "error", target=lid,
                                      target_type="level", level=", ".join(names), count=count, periods=needed))
+        for sp in ws.sports:
+            if sp.barrette and (names := self._lonely(sp.id, by_class)):
+                self.issues.append(issue("barrette_never", severity="warning", target=sp.id, target_type="sport",
+                                         sport=sp.name, classes=", ".join(names)))
         self._together()
         self._capacity()
+
+    def _lonely(self, sid: str, by_class: dict) -> list[str]:
+        """Classes jamais en barrette, quoi qu'on fasse : aucune autre classe de ce sport n'a cours au même moment."""
+        mixed = self.sports[sid].barrette_mixed
+        does = [q for q in self.courses if sid in q.level.sport_ids]
+        return sorted(mine[0][1].cls.name for mine in by_class.values() if sid in mine[0][1].level.sport_ids and not any(
+            q.meets(o) and o.cls.id != q.cls.id and o.teacher.id != q.teacher.id and (mixed or o.level.id == q.level.id)
+            for _, q in mine for o in does))
 
     # ------------------------------------------------------------ une classe
 
@@ -429,8 +441,10 @@ def _blocked(model: _Fixed, solver) -> list[Issue]:
 def _fits(ws: Workspace, **changes) -> bool:
     """Tout tiendrait-il avec ces changements ?"""
     model = _Fixed(ws.model_copy(update=changes))
+    if any(i.severity == "error" for i in model.issues):
+        return False
     model.m.add(sum(model.miss.values()) == 0)
-    return _solver(ws.settings.time_limit / 2).solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    return _solver(ws.settings.time_limit / 4).solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
 
 
 def _culprit(ws: Workspace) -> list[Issue]:
@@ -444,6 +458,38 @@ def _culprit(ws: Workspace) -> list[Issue]:
     if must and ws.settings.priority_required and _fits(ws, settings=ws.settings.model_copy(update={"priority_required": False})):
         return [issue("priority_overload", target_type="sport", sports=", ".join(must))]
     return []
+
+
+def _ways(ws: Workspace, model: _Fixed, solver) -> list[Issue]:
+    """Un seul changement qui débloque tout, essayé pour de vrai : une classe de plus à la fois pour un sport dans un
+    lieu, ou un sport de plus pour un niveau. Au plus trois idées."""
+    stuck = [model.courses[qi] for (qi, _), var in model.miss.items() if solver.value(var)]
+    levels = {q.level.id: q.level for q in model.courses if any(q.meets(o) for o in stuck)}
+    rank = {lv.id: i for i, lv in enumerate(ws.levels)}
+    rooms, more = [], []
+    for sp in ws.sports:
+        if any(sp.id in lv.sport_ids for lv in levels.values()):
+            for place in (model.places[pid] for pid in sp.place_ids if pid in model.places):
+                size = place.sport_capacity.get(sp.id, place.capacity)
+                if size < place.capacity:  # le lieu est assez grand, c'est ce sport qui y est limité
+                    wider = place.model_copy(update={"sport_capacity": {**place.sport_capacity, sp.id: size + 1}})
+                    rooms.append(({"places": [wider if p.id == place.id else p for p in ws.places]}, issue(
+                        "way_room", target=place.id, target_type="place", sport=sp.name, place=place.name, count=size + 1)))
+        for lv in levels.values():
+            if sp.id not in lv.sport_ids:
+                richer = lv.model_copy(update={"sport_ids": [*lv.sport_ids, sp.id]})
+                # d'abord un sport d'un niveau voisin : un 3e fait plutôt un sport de 4e que de 6e
+                near = min((abs(rank[x.id] - rank[lv.id]) for x in ws.levels if sp.id in x.sport_ids), default=len(rank))
+                more.append((near, len(more), {"levels": [richer if x.id == lv.id else x for x in ws.levels]}, issue(
+                    "way_sport", target=lv.id, target_type="level", sport=sp.name, level=lv.name)))
+    out: list[Issue] = []
+    deadline = time.monotonic() + ws.settings.time_limit
+    for changes, idea in [*rooms, *(x[2:] for x in sorted(more, key=lambda x: x[:2]))]:
+        if len(out) == 3 or time.monotonic() > deadline:
+            break
+        if _fits(ws, **changes):
+            out.append(idea)
+    return out
 
 
 def _solver(limit: float, seed: int = 0) -> cp_model.CpSolver:
@@ -491,7 +537,7 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         return SolveResult(status="infeasible", issues=issues + [issue("too_long", target_type="place")])
     blocked = _blocked(model, solver)
     if blocked:
-        return SolveResult(status="infeasible", issues=_culprit(ws) + blocked + issues)
+        return SolveResult(status="infeasible", issues=(_culprit(ws) or _ways(ws, model, solver)) + blocked + issues)
     model.m.add(missing == 0)
 
     # poids : une règle ne cède jamais au profit d'une règle moins importante

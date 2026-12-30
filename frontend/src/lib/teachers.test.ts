@@ -53,7 +53,7 @@ describe("totaux", () => {
     const ws = fixedWs();
     const lv = { ...ws.levels[0], cycle: [[60, 60]] };
     expect(activitiesPerPeriod(ws, lv)).toBe(1);
-    expect(activitiesPerPeriod(ws, { ...lv, perSession: true })).toBe(2); // 6eA a deux cours
+    expect(activitiesPerPeriod(ws, { ...lv, perSession: true })).toBe(2); // 6A a deux cours
     ws.preferences.scheduling = "auto";
     expect(activitiesPerPeriod(ws, { ...lv, perSession: true })).toBe(2);
   });

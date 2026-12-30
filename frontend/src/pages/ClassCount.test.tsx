@@ -23,29 +23,29 @@ describe("nombre de classes par niveau", () => {
     expect(col.getByText(/allez dans Lieux/)).toBeInTheDocument();
     await u.click(total.getByLabelText("Plus"));
     await u.click(total.getByLabelText("Plus"));
-    expect(names()).toEqual(["6eA", "6eB", "6eC"]);
-    const field = col.getByLabelText("Nom de la classe 6eC");
+    expect(names()).toEqual(["6A", "6B", "6C"]);
+    const field = col.getByLabelText("Nom de la classe 6C");
     fireEvent.change(field, { target: { value: " 603 " } });
     fireEvent.blur(field);
-    expect(names()).toEqual(["6eA", "6eB", "603"]);
+    expect(names()).toEqual(["6A", "6B", "603"]);
     const again = col.getByLabelText("Nom de la classe 603") as HTMLInputElement;
     fireEvent.change(again, { target: { value: " " } });
     fireEvent.blur(again);
     expect(again.value).toBe("603");
     await u.click(total.getByLabelText("Moins"));
     await u.click(total.getByLabelText("Moins"));
-    expect(names()).toEqual(["6eA"]);
+    expect(names()).toEqual(["6A"]);
   });
   it("ne retire jamais une classe qui a des cours", () => {
     setWs(fixedWs());
     useStore.getState().setClassCount("l6", 1);
-    expect(names()).toEqual(["6eA", "6eB"]);
+    expect(names()).toEqual(["6A", "6B"]);
     useStore.getState().setClassCount("l6", 3);
     useStore.getState().setClassCount("l6", 1);
-    expect(names()).toEqual(["6eA", "6eB"]);
+    expect(names()).toEqual(["6A", "6B"]);
   });
   it("choisit un nom libre", () => {
-    expect(nextClassName("6e", ["6EA"])).toBe("6eB");
+    expect(nextClassName("6e", ["6EA"])).toBe("6B");
     expect(nextClassName("Terminale", [])).toBe("Terminale A");
     expect(nextClassName("L1", Array.from({ length: 26 }, (_, i) => `L1${String.fromCharCode(65 + i)}`))).toBe("L127");
   });

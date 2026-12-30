@@ -67,7 +67,7 @@ export const defaultSettings = (): Settings => ({
   winterRule: "soft",
   priorityRequired: true,
   barretteMinGroups: 2,
-  allowRepeat: true,
+  allowRepeat: false,
   sameDayAllowed: false,
   maxSolutions: MAX_SOLUTIONS,
   timeLimit: 20,
@@ -127,7 +127,7 @@ export const hydrate = (ws: Partial<Workspace>): Workspace => ({
   ...emptyWorkspace(),
   ...ws,
   levels: ((ws.levels ?? []) as OldLevel[]).map(({ groups: _, ...l }) => ({ ...l, cycle: l.cycle ?? [[120]], perSession: l.perSession ?? false })),
-  classes: namedClasses(ws),
+  classes: namedClasses(ws).map((c) => ({ ...c, name: className(c.name) })),
   settings: { ...defaultSettings(), ...ws.settings },
   preferences: { ...defaultPreferences(), ...ws.preferences },
 });
@@ -135,19 +135,32 @@ export const hydrate = (ws: Partial<Workspace>): Workspace => ({
 let counter = 0;
 export const newId = (prefix: string) => `${prefix}_${Date.now().toString(36)}${(counter++).toString(36)}`;
 
-/** Nom de classe libre : 6eA, 6eB… ou « Terminale A ». */
+/** Nom de classe libre : 6A, 6B… ou « Terminale A ». */
 export function nextClassName(level: string, taken: string[]): string {
-  const used = new Set(taken.map(norm));
-  const prefix = /\d(e|nde|re)?$/.test(level) ? level : `${level} `;
+  const used = new Set(taken.map((x) => norm(className(x))));
+  const digit = /^([1-6])\s*(e|nde|re)$/.exec(level)?.[1];
+  const prefix = digit ?? (/\d$/.test(level) ? level : `${level} `);
   const name = (i: number) => prefix + (i < 26 ? String.fromCharCode(65 + i) : i + 1);
   let i = 0;
   while (used.has(norm(name(i)))) i++;
   return name(i);
 }
 
-/** « 6E », « 6 e e » et « 6eE » : la même classe, la 5e de 6ème. « 6e » en minuscule reste tel quel. */
+/** « 6eE », « 6 e e » et « 6 E » : la même classe, écrite « 6E ». « 6e » en minuscule reste le niveau. */
 export const className = (text: string) =>
-  text.trim().replace(/^([3-6])\s*([A-Za-df-z])$/, (_, level: string, letter: string) => `${level}e${letter.toUpperCase()}`);
+  text
+    .trim()
+    .replace(/^(?:([3-6])\s*e|(1)\s*re|(2)\s*nde)\s*([a-z]\d?)$/i, (_, a?: string, b?: string, c?: string, letter = "") => `${a ?? b ?? c}${letter.toUpperCase()}`)
+    .replace(/^([1-6])\s*([A-Za-df-z])$/, (_, level: string, letter: string) => level + letter.toUpperCase());
+
+/** Niveau d'une classe d'après son nom : « 6A » va en « 6e », « CM1 B » en « CM1 ». */
+export const levelOf = (levels: Level[], name: string): Level | undefined => {
+  const digit = /^([1-6])[A-Z]\d?$/.exec(name)?.[1];
+  const byLength = [...levels].sort((a, b) => a.name.length - b.name.length);
+  return digit
+    ? byLength.find((l) => new RegExp(`^${digit}\\s*(e|è|nd|re)`, "i").test(l.name))
+    : byLength.reverse().find((l) => norm(name).startsWith(norm(l.name)));
+};
 
 /** Premier nom libre : « Sport 3 », « Sport 4 »… */
 export function freeName(make: (n: number) => string, taken: string[]): string {

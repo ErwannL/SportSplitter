@@ -281,7 +281,7 @@ function SetupView() {
 }
 
 interface SlotItem {
-  /** classe (6eA) ou, sans emplois du temps de profs, niveau */
+  /** classe (6A) ou, sans emplois du temps de profs, niveau */
   level: string;
   teacher: string;
   day: number;
