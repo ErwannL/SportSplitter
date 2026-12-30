@@ -407,7 +407,20 @@ def _solver(limit: float, seed: int = 0) -> cp_model.CpSolver:
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = max(0.1, limit)
     solver.parameters.random_seed = seed
+    # huit recherches différentes : bien plus rapide, même sur un serveur qui n'a qu'un demi-processeur
+    solver.parameters.num_workers = 8
     return solver
+
+
+def _improve(model: _Fixed, solver, goal, limit: float):
+    """Repart du planning déjà trouvé et le rapproche de ``goal``. Rend le meilleur connu."""
+    for var in [*model.x.values(), *model.z.values()]:
+        model.m.add_hint(var, solver.value(var))
+    model.m.minimize(goal)
+    better = _solver(limit)
+    found = better.solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+    model.m.clear_hints()
+    return better if found else solver
 
 
 def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
@@ -417,13 +430,11 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         return SolveResult(status="infeasible", issues=issues)
 
     cfg = ws.settings
-    # poids : une règle ne cède jamais au profit d'une règle moins importante
-    costs = model.costs()
-    weights = [10**12, 10**9, 10**6, 10**3, 1]
-    model.m.minimize(sum(w * c for w, c in zip(weights, costs, strict=True)))
+    missing, *costs = model.costs()
+    # d'abord un lieu pour chaque cours : cherché seul, c'est immédiat. « Impossible » n'est dit que si c'est prouvé
+    model.m.minimize(missing)
     solver = _solver(cfg.time_limit)
-    if solver.solve(model.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        # chaque cours peut rester sans lieu (``miss``) : ce modèle n'échoue que faute de temps
+    if solver.solve(model.m) != cp_model.OPTIMAL:
         return SolveResult(status="infeasible", issues=issues + [issue("too_long", target_type="place")])
     blocked = _blocked(model, solver)
     if blocked:
@@ -431,19 +442,17 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
             names = ", ".join(sp.name for sp in ws.sports if sp.priority)
             blocked.insert(0, issue("priority_overload", target_type="sport", sports=names))
         return SolveResult(status="infeasible", issues=blocked + issues)
+    model.m.add(missing == 0)
 
+    # poids : une règle ne cède jamais au profit d'une règle moins importante
+    weights = [10**9, 10**6, 10**3, 1]
+    solver = _improve(model, solver, sum(w * c for w, c in zip(weights, costs, strict=True)), cfg.time_limit)
     best = [solver.value(c) for c in costs]
     for cost, value in zip(costs, best, strict=True):
         model.m.add(cost <= value)
     if model.alone:  # à qualité égale, réunir le plus possible les classes en barrette
-        for var in [*model.x.values(), *model.z.values()]:
-            model.m.add_hint(var, solver.value(var))
-        model.m.minimize(sum(model.alone))
-        better = _solver(cfg.time_limit / 4)
-        if better.solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE):  # pragma: no branch  (l'indice suffit)
-            solver = better
-            model.m.add(sum(model.alone) <= sum(solver.value(v) for v in model.alone))
-        model.m.clear_hints()
+        solver = _improve(model, solver, sum(model.alone), cfg.time_limit / 4)
+        model.m.add(sum(model.alone) <= sum(solver.value(v) for v in model.alone))
     solutions = [model.extract(solver, 0)]
     # variantes de même qualité, volontairement différentes les unes des autres
     rng = random.Random(1)
@@ -461,7 +470,7 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         seen.add(_key(sol))
         solutions.append(sol)
 
-    broken = best[1] + best[2]
+    broken = best[0] + best[1]
     if broken:
         issues = issues + [issue("relaxed", severity="warning", count=broken)]
     return SolveResult(status="relaxed" if broken else "ok", solutions=solutions, totalFound=len(solutions),
