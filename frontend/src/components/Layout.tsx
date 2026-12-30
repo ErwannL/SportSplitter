@@ -28,7 +28,7 @@ const ICONS: Record<StepKey, ReactNode> = {
 
 const linkClass = (collapsed: boolean) => ({ isActive }: { isActive: boolean }) =>
   clsx(
-    "group flex items-center gap-3 rounded-xl px-3 py-3 transition",
+    "group flex items-center gap-3 rounded-xl px-3 py-3 transition short:py-1.5",
     collapsed && "justify-center",
     isActive ? "bg-indigo-600 text-on shadow-lg shadow-indigo-950/40" : "hover:bg-side-hover hover:text-on",
   );
@@ -41,7 +41,7 @@ function SideLink({ label, href, icon, collapsed }: { label: string; href: strin
       target="_top"
       title={label}
       aria-label={label}
-      className={clsx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition hover:bg-side-hover hover:text-on", collapsed && "justify-center")}
+      className={clsx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition short:py-1 hover:bg-side-hover hover:text-on", collapsed && "justify-center")}
     >
       {icon}
       {!collapsed && <span>{label}</span>}
@@ -56,7 +56,7 @@ function SideButton({ label, onClick, icon, collapsed, disabled }: { label: stri
       onClick={onClick}
       title={label}
       aria-label={label}
-      className={clsx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition enabled:hover:bg-side-hover enabled:hover:text-on disabled:opacity-40", collapsed && "justify-center")}
+      className={clsx("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition short:py-1 enabled:hover:bg-side-hover enabled:hover:text-on disabled:opacity-40", collapsed && "justify-center")}
     >
       {icon}
       {!collapsed && <span>{label}</span>}
@@ -79,8 +79,8 @@ export function Layout() {
   const onAdmin = path.startsWith("/admin") || path.startsWith("/configuration");
 
   return (
-    <div className="flex h-screen bg-slate-50 text-slate-900">
-      <aside className={clsx("flex shrink-0 flex-col bg-side text-side-text transition-[width]", collapsed ? "w-20" : "w-64")}>
+    <div className="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
+      <aside className={clsx("relative flex shrink-0 flex-col overflow-y-auto overflow-x-hidden bg-side text-side-text transition-[width] [scrollbar-width:none]", collapsed ? "w-20" : "w-64")}>
         <div className={clsx("flex min-h-16 items-center gap-3 py-2", collapsed ? "justify-center" : "px-5")}>
           <NavLink to="/" title={t("nav.home")} aria-label={t("nav.home")} className="group shrink-0 rounded-xl">
             <Logo size={36} mode="hover" />
@@ -96,7 +96,7 @@ export function Layout() {
           )}
         </div>
 
-        <nav className="mt-4 flex flex-1 flex-col gap-1 px-3">
+        <nav className="mt-4 flex short:mt-1 flex-1 flex-col gap-1 px-3">
           {STEPS.map((n, i) => (
             <NavLink key={n.to} to={n.to} end title={t(n.nav)} className={linkClass(collapsed)}>
               <span className="relative">
@@ -190,8 +190,9 @@ export function Layout() {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1600px] px-6 py-6 lg:px-10">
+      {/* un seul défilement, dans les deux sens ; `relative` garde dedans tout ce qui est positionné */}
+      <main className="@container relative min-w-0 flex-1 overflow-auto">
+        <div className="page mx-auto max-w-[1600px] px-(--pad) py-6 [--bar:0px] [--pad:1.5rem] lg:[--pad:2.5rem]">
           {!onAdmin && <StepGuide />}
           <Outlet />
         </div>

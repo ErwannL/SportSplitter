@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { balanced, hash, hexToRgb, isTooClose, luminance, placeColor, textOn } from "./colors";
+import { balanced, closest, hash, hexToRgb, luminance, placeColor, textOn } from "./colors";
 
 describe("colors", () => {
   it("hash / hexToRgb", () => {
@@ -16,9 +16,9 @@ describe("colors", () => {
     expect(luminance(balanced(240, 100, 5))).toBeGreaterThanOrEqual(0.12);
     expect(luminance(balanced(60, 100, 95))).toBeLessThanOrEqual(0.55);
   });
-  it("isTooClose", () => {
-    expect(isTooClose("#000000", ["#010101"])).toBe(true);
-    expect(isTooClose("#000000", ["#ffffff"])).toBe(false);
+  it("closest : le plus proche, ou rien", () => {
+    expect(closest("#000000", [{ color: "#0a0a0a" }, { color: "#010101" }])).toEqual({ color: "#010101" });
+    expect(closest("#000000", [{ color: "#ffffff" }])).toBeUndefined();
   });
   it("placeColor retourne la meilleure couleur quand tout est proche", () => {
     const existing = Array.from({ length: 72 }, (_, i) => balanced(i * 5, 70, 50));

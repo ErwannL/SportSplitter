@@ -27,7 +27,7 @@ describe("PlacesPage", () => {
     setWs(w);
     renderAt(<PlacesPage />, "/lieux");
     const u = userEvent.setup();
-    expect(screen.getByText(/trop proche de « Gym »/)).toBeInTheDocument();
+    expect(screen.getByText(/Couleur proche de « Gym »/)).toBeInTheDocument();
 
     // pinceau "Toute l'année" sur une case pleine : retire, et le glisser propage le retrait
     fireEvent.pointerDown(cell("p1", "0-0"));
@@ -48,7 +48,13 @@ describe("PlacesPage", () => {
     fireEvent.pointerUp(window);
 
     const gym = within(document.getElementById("col-p2")!);
-    expect(gym.getByLabelText("#10b981")).toBeDisabled();
+    // une couleur proche d'une autre reste permise : simple alerte, qui propose de changer l'autre
+    await u.click(gym.getByLabelText("#10b981"));
+    expect(place("p2").color).toBe("#10b981");
+    expect(gym.getByLabelText("#10b981")).toHaveAttribute("title", "Proche de la couleur de « Stade »");
+    await u.click(gym.getByText("Changer la couleur de « Stade »"));
+    expect(place("p2").color).toBe("#10b981");
+    expect(screen.queryByText(/Couleur proche de/)).toBeNull();
     await u.click(gym.getByLabelText("#6366f1"));
     expect(place("p2").color).toBe("#6366f1");
     fireEvent.change(gym.getByLabelText("Couleur personnalisée"), { target: { value: "#123456" } });

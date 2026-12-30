@@ -31,18 +31,20 @@ export function TimetableGrid({
   // une grille au quart d'heure a 40 lignes : lignes plus basses, heure de fin masquée
   const dense = timetable.rows.length > 24;
   const rowH = `minmax(${compact ? (dense ? "1.5rem" : "2.75rem") : dense ? "2rem" : "5rem"}, auto)`;
+  // les jours restent visibles quand on descend dans la grande grille
+  const head = clsx("bg-slate-50 px-2 py-2 text-xs font-semibold uppercase tracking-wider", !compact && "sticky top-0 z-10");
   return (
     <div
-      className={clsx("grid overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 text-sm select-none", dim && "opacity-40")}
+      className={clsx("grid overflow-clip rounded-2xl border border-slate-200 bg-slate-200 text-sm select-none", dim && "opacity-40")}
       style={{
         gridTemplateColumns: `${compact ? "3.5rem" : "5.5rem"} repeat(${timetable.days.length}, minmax(0, 1fr))`,
         gridTemplateRows: `auto repeat(${timetable.rows.length}, ${rowH})`,
         gap: 1,
       }}
     >
-      <div className="bg-slate-50 px-2 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{compact ? "" : t("planning.hours")}</div>
+      <div className={clsx(head, "text-slate-400")}>{compact ? "" : t("planning.hours")}</div>
       {timetable.days.map((d) => (
-        <div key={d} className="truncate bg-slate-50 px-2 py-2 text-center text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <div key={d} className={clsx(head, "truncate text-center text-slate-500")}>
           {compact ? d.slice(0, 3) : d}
         </div>
       ))}

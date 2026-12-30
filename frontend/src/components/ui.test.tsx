@@ -60,6 +60,10 @@ describe("ui", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(onChange).toHaveBeenCalledWith("Gymnase");
   });
+  it("Checkbox : la case invisible reste dans son étiquette (sinon toute la page défile trop loin)", () => {
+    render(<Checkbox label="Extérieur" checked={false} onChange={() => {}} />);
+    expect(screen.getByRole("checkbox").closest("label")).toHaveClass("relative");
+  });
   it("Chip : renommer sur place", async () => {
     const onRename = vi.fn();
     render(<Chip label="Gym" onRename={onRename} />);

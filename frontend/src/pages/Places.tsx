@@ -5,9 +5,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { DayTeachers } from "../components/DayTeachers";
 import { Stepper } from "../components/RhythmEditor";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel, Segmented } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel, Segmented, StickyBar } from "../components/ui";
 import { capacityAt, MANY_CLASSES, mostClasses, sportLimit, withCapacityAt, withSportLimit } from "../lib/capacity";
-import { colorDistance, isTooClose, placeColor, SWATCHES, textOn, TOO_CLOSE } from "../lib/colors";
+import { closest, placeColor, SWATCHES, textOn } from "../lib/colors";
 import { periodKey, segmentKey, type Key } from "../lib/i18n";
 import { applyBrush, brushCovered, BRUSH_GROUPS, PERIODS, removeBrush, SEGMENTS, segmentsName, type Brush } from "../lib/periods";
 import { slotId } from "../lib/readiness";
@@ -94,7 +94,7 @@ export function PlacesPage() {
         />
       ) : (
         <>
-          <div className="sticky top-0 z-10 -mx-2 mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white/90 px-4 py-3 shadow-sm backdrop-blur">
+          <StickyBar className="flex flex-wrap items-center gap-3">
             <PaintBucket size={16} className="text-slate-600" />
             <div className="whitespace-nowrap">
               <Segmented
@@ -161,14 +161,14 @@ export function PlacesPage() {
             </p>
             </>
             )}
-          </div>
+          </StickyBar>
 
           <Board>
             {ws.places.map((pl) => {
               const others = ws.places.filter((o) => o.id !== pl.id);
               const most = mostClasses(pl);
               const varies = Object.keys(pl.capacities ?? {}).length > 0;
-              const clash = others.find((o) => colorDistance(o.color, pl.color) < TOO_CLOSE);
+              const clash = closest(pl.color, others);
               return (
                 <Column
                   key={pl.id}
@@ -197,16 +197,15 @@ export function PlacesPage() {
                     </label>
                     <div className="flex flex-wrap gap-1">
                       {SWATCHES.map((c) => {
-                        const taken = isTooClose(c, others.map((o) => o.color));
+                        const near = closest(c, others);
                         return (
                           <button
                             key={c}
                             aria-label={c}
-                            disabled={taken}
-                            title={taken ? t("places.taken") : c}
+                            title={near ? t("places.near", { name: near.name }) : c}
                             onClick={() => s.updatePlace(pl.id, { color: c })}
                             className={clsx(
-                              "h-5 w-5 rounded-full transition enabled:hover:scale-110 disabled:cursor-not-allowed disabled:opacity-20",
+                              "h-5 w-5 rounded-full transition hover:scale-110",
                               c === pl.color && "ring-2 ring-slate-900 ring-offset-1 ring-offset-white",
                             )}
                             style={{ background: c }}
@@ -223,8 +222,16 @@ export function PlacesPage() {
                     </div>
                   </div>
                   {clash && (
-                    <div className="flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
-                      <AlertTriangle size={14} /> {t("places.similar", { name: clash.name })}
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-800">
+                      <AlertTriangle size={14} className="shrink-0" />
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: clash.color }} />
+                      <span className="min-w-0 flex-1">{t("places.similar", { name: clash.name })}</span>
+                      <button
+                        className="font-semibold underline"
+                        onClick={() => s.updatePlace(clash.id, { color: placeColor(clash.name, clash.id, ws.places.filter((o) => o.id !== clash.id).map((o) => o.color)) })}
+                      >
+                        {t("places.recolor", { name: clash.name })}
+                      </button>
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-1 text-xs">

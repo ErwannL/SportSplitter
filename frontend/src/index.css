@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* petits écrans d'ordinateur portable : le menu tient sans défiler */
+@custom-variant short (@media (max-height: 760px));
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -64,6 +66,17 @@ body {
 
 .closed-slot {
   background: repeating-linear-gradient(135deg, var(--color-slate-100) 0 8px, var(--color-slate-200) 8px 16px);
+}
+
+/* Page avec un tableau en colonnes : elle prend la largeur du tableau, et tout le reste
+   (titre, étapes, outils) garde la largeur de l'écran et ne part pas sur le côté. */
+.page:has(> .board) {
+  min-width: min-content;
+}
+.page:has(> .board) > :not(.board) {
+  position: sticky;
+  left: var(--pad);
+  width: calc(min(100cqw, 1600px) - 2 * var(--pad));
 }
 
 @keyframes focus-flash {

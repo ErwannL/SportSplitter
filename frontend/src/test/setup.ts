@@ -13,6 +13,12 @@ const initialAuth = useAuth.getState();
 beforeEach(() => {
   if (typeof window === "undefined") return;
   localStorage.clear();
+  // jsdom ne mesure rien : on signale une fois l'élément observé
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private readonly seen: () => void) {}
+    observe = () => this.seen();
+    disconnect = () => {};
+  });
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,

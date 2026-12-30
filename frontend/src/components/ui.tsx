@@ -47,8 +47,9 @@ export function IconButton({ label, className, ...props }: ButtonHTMLAttributes<
 }
 
 export function Checkbox({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  // `relative` : sans lui, la case invisible sort du tableau et agrandit la page entière
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 transition hover:bg-slate-50" title={hint}>
+    <label className="relative flex cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 transition hover:bg-slate-50" title={hint}>
       <span className="text-sm text-slate-700">{label}</span>
       <span
         className={clsx(
@@ -186,7 +187,7 @@ export function Column({
   const focused = params.get("focus") === id;
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (focused || fresh) ref.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest", inline: "center" });
+    if (focused || fresh) ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start", inline: "center" });
   }, [focused, fresh]);
   const rename = () => {
     const input = ref.current!.querySelector<HTMLInputElement>("header input")!;
@@ -198,13 +199,14 @@ export function Column({
       ref={ref}
       id={`col-${id}`}
       className={clsx(
-        "flex shrink-0 flex-col rounded-2xl border bg-white shadow-sm",
+        "relative flex shrink-0 scroll-mt-(--bar) flex-col rounded-2xl border bg-white shadow-sm",
         focused ? "focus-flash border-indigo-400" : "border-slate-200",
         width,
       )}
     >
-      <div className="h-1.5 rounded-t-2xl" style={{ background: accent ?? "#6366f1" }} />
-      <header className="flex items-center gap-1 border-b border-slate-100 px-3 py-3">
+      {/* le nom reste visible quand on descend, sous la barre d'outils s'il y en a une */}
+      <header className="sticky top-(--bar) z-10 flex items-center gap-1 rounded-t-2xl border-b border-slate-100 bg-white px-3 pb-3 pt-4">
+        <span className="absolute inset-x-0 top-0 h-1.5 rounded-t-2xl" style={{ background: accent ?? "#6366f1" }} />
         <InlineEdit
           value={title}
           onChange={onRename}
@@ -396,5 +398,32 @@ export function EmptyState({ icon, title, text, action }: { icon: ReactNode; tit
 }
 
 export function Board({ children }: { children: ReactNode }) {
-  return <div className="-mx-2 flex min-h-[28rem] gap-4 overflow-x-auto px-2 pb-4">{children}</div>;
+  return <div className="board flex min-h-[28rem] w-max gap-4">{children}</div>;
+}
+
+/** Barre d'outils qui reste en haut ; sa hauteur (`--bar`) place les noms des colonnes juste dessous. */
+export function StickyBar({ children, label, className }: { children: ReactNode; label?: string; className?: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = ref.current!;
+    const page = bar.parentElement!;
+    const measure = () => page.style.setProperty("--bar", `${bar.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      page.style.removeProperty("--bar");
+    };
+  }, []);
+  return (
+    <section ref={ref} aria-label={label} className={clsx(
+        "sticky top-0 z-20 mb-4 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm",
+        // rien ne dépasse de chaque côté pendant le défilement
+        "before:absolute before:inset-y-0 before:right-full before:w-(--pad) before:bg-slate-50 after:absolute after:inset-y-0 after:left-full after:w-(--pad) after:bg-slate-50",
+        className,
+      )}>
+      {children}
+    </section>
+  );
 }

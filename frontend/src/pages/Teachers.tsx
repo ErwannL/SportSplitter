@@ -5,7 +5,7 @@ import { ImportReport } from "../components/ImportReport";
 import { TabIssues } from "../components/IssueList";
 import { fmtDuration } from "../components/RhythmEditor";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented, StickyBar } from "../components/ui";
 import { api } from "../lib/api";
 import { useImport } from "../lib/importing";
 import { lessonsAt, paintLesson, weeklyMinutes } from "../lib/teachers";
@@ -140,7 +140,7 @@ function ClassBrush({ brush, onChange }: { brush: Brush; onChange: (b: Brush) =>
     setName("");
   };
   return (
-    <section className="sticky top-0 z-10 mb-4 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-sm backdrop-blur" aria-label={t("teachers.brush")}>
+    <StickyBar label={t("teachers.brush")}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">{t("teachers.brush")}</span>
         {ws.classes.map((c) => {
@@ -182,7 +182,7 @@ function ClassBrush({ brush, onChange }: { brush: Brush; onChange: (b: Brush) =>
         </label>
       </div>
       <p className="mt-2 text-xs text-slate-500">{t("teachers.brushHint")}</p>
-    </section>
+    </StickyBar>
   );
 }
 

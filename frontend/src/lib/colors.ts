@@ -64,8 +64,11 @@ export function textOn(hex: string): string {
 
 export const TOO_CLOSE = 110;
 
-export function isTooClose(color: string, others: string[]): boolean {
-  return others.some((o) => colorDistance(color, o) < TOO_CLOSE);
+/** L'élément dont la couleur se confond le plus avec celle-ci, s'il y en a un. */
+export function closest<T extends { color: string }>(color: string, others: T[]): T | undefined {
+  return others
+    .filter((o) => colorDistance(color, o.color) < TOO_CLOSE)
+    .sort((a, b) => colorDistance(color, a.color) - colorDistance(color, b.color))[0];
 }
 
 const GOLDEN_ANGLE = 137.508;
