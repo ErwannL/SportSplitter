@@ -12,7 +12,6 @@ professeur est où, avec quelle classe et pour quel sport.
 
 from __future__ import annotations
 
-import random
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -455,27 +454,27 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         model.m.add(sum(model.alone) <= sum(solver.value(v) for v in model.alone))
     solutions = [model.extract(solver, 0)]
     # variantes de même qualité, volontairement différentes les unes des autres
-    rng = random.Random(1)
-    seen = {_key(solutions[0])}
-    deadline, repeats = time.monotonic() + cfg.time_limit, 0
-    wanted = cfg.max_solutions
-    while len(solutions) < wanted and repeats < 5 and time.monotonic() < deadline:
-        model.m.minimize(sum(rng.randint(0, 20) * v for v in [*model.x.values(), *model.z.values()]))
-        solver = _solver(min(1.0, deadline - time.monotonic()), len(solutions))
-        found = solver.solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
-        sol = model.extract(solver, len(solutions)) if found else None
-        if sol is None or _key(sol) in seen:
-            repeats += 1
-            continue
-        seen.add(_key(sol))
-        solutions.append(sol)
+    deadline, wanted = time.monotonic() + cfg.time_limit, cfg.max_solutions
+    sports, everything = list(model.x.values()), [*model.x.values(), *model.z.values()]
+    found = [solver]
+    # d'abord des plannings vraiment différents (un sport sur dix), puis à un sport près, puis à un lieu près
+    gaps = [(sports, max(1, len({k[:3] for k in model.x}) // 10)), (sports, 1), (everything, 1)]
+    while gaps and len(solutions) < wanted and time.monotonic() < deadline:
+        variables, gap = gaps[0]
+        other = model.m.clone()
+        other.clear_objective()
+        for old in found:
+            chosen = [v for v in variables if old.value(v)]
+            other.add(sum(chosen) <= len(chosen) - gap)
+        solver = _solver(min(cfg.time_limit / 4, deadline - time.monotonic()), len(solutions))
+        if solver.solve(other) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            found.append(solver)
+            solutions.append(model.extract(solver, len(solutions)))
+        else:
+            gaps.pop(0)
 
     broken = best[0] + best[1]
     if broken:
         issues = issues + [issue("relaxed", severity="warning", count=broken)]
     return SolveResult(status="relaxed" if broken else "ok", solutions=solutions, totalFound=len(solutions),
                        truncated=len(solutions) >= wanted, issues=issues)
-
-
-def _key(sol: Solution) -> tuple:
-    return tuple((a.class_id, a.session, a.period, a.sport_id, a.placements[0].place_id) for a in sol.assignments)
