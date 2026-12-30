@@ -53,7 +53,7 @@ def summary(ws: Workspace) -> str:
             out.append(f"      classes : {', '.join(members)}")
     out.append(f"\nSPORTS ({len(ws.sports)})")
     for sp in ws.sports:
-        flags = [f for f, on in (("prioritaire", sp.priority), ("barrette", sp.barrette)) if on]
+        flags = [f for f, on in (("prioritaire", sp.priority), ("barrette", sp.barrette), ("entre niveaux", sp.barrette_mixed)) if on]
         places = ", ".join(pnames.get(p, f"<lieu supprimé {p}>") for p in sp.place_ids) or "aucun"
         out.append(f"  - {sp.name} [{sp.id}] {' '.join(flags)} : lieux {places}")
     out.append(f"\nLIEUX ({len(ws.places)})")
@@ -62,7 +62,7 @@ def summary(ws: Workspace) -> str:
                                for p in PERIODS)
         special = "".join(f", {names.get(s, s)} {n}" for s, n in pl.sport_capacity.items())
         special += "".join(f", case {s} : {n}" for s, n in sorted(pl.capacities.items()))
-        out.append(f"  - {pl.name} [{pl.id}] {pl.capacity} classe(s) à la fois{special}{', extérieur' if pl.outdoor else ''} ; "
+        out.append(f"  - {pl.name} [{pl.id}] {pl.capacity} classe(s) à la fois{special}{', dehors' if pl.outdoor else ''} ; "
                    f"cases disponibles par période : {per_period}")
     out.append("\nRÈGLES : " + json.dumps(ws.settings.model_dump(by_alias=True), ensure_ascii=False))
     out.append("PRÉFÉRENCES : " + json.dumps(ws.preferences.model_dump(by_alias=True), ensure_ascii=False))

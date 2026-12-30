@@ -171,6 +171,14 @@ def class_count(ws: Workspace, lv: Level) -> int:
     return sum(x.name == lv.name for x in ws.levels)
 
 
+def mates(ws: Workspace, lv: Level, sp: Sport) -> int:
+    """Nombre de classes (celle-ci comprise) qui peuvent se réunir en barrette : le niveau, ou tous les niveaux au même
+    rythme qui font ce sport si la barrette les mélange."""
+    if not sp.barrette_mixed:
+        return class_count(ws, lv)
+    return sum(sp.id in x.sport_ids and x.mode == lv.mode and len(x.cycle) == len(lv.cycle) for x in ws.levels)
+
+
 def fill_cost(ws: Workspace, cand: Candidate) -> int:
     """Coût d'un candidat selon le sens de remplissage préféré : le jour compte avant l'heure."""
     pref = ws.preferences
@@ -199,7 +207,7 @@ def possible_in(ws: Workspace, lv: Level, sp: Sport, mine: list[Session], period
 def usable(ws: Workspace, lv: Level, sp: Sport, mine: list[Session]) -> bool:
     """Le sport peut-il être pratiqué par ce niveau à au moins une période ? Sinon l'algorithme l'ignore
     (il reste signalé par un avertissement) pour ne pas bloquer la répétition des autres sports."""
-    return (class_count(ws, lv) >= together(ws, sp)
+    return (mates(ws, lv, sp) >= together(ws, sp)
             and any(possible_in(ws, lv, sp, mine, p) for p in MODE_PERIODS[lv.mode]))
 
 
@@ -224,7 +232,7 @@ def room_for(ws: Workspace, lv: Level, sp: Sport, mine: list[Session]) -> int:
                     starts += room
                     load.update({cell: load.get(cell, 0) + room for cell in c.cells})
         total += starts * cycle // each
-    if sp.barrette:  # des groupes de ``least`` à ``most`` classes : 3 classes ne tiennent pas dans un lieu qui en prend 2
+    if sp.barrette and not sp.barrette_mixed:  # des groupes de ``least`` à ``most`` classes : 3 classes ne tiennent pas dans un lieu qui en prend 2
         least = together(ws, sp)
         most = max(_free(ws, sp, pl, c, p) for p in MODE_PERIODS[lv.mode] for pl in ws.places for c in shortest.candidates)
         total = next(n for n in range(min(total, class_count(ws, lv)), -1, -1) if -(-n // most) * least <= n)
@@ -288,9 +296,9 @@ def diagnose(ws: Workspace) -> list[Issue]:
         for sp in lsports:
             need = together(ws, sp)
             # seulement un avertissement, même pour un sport obligatoire : souvent, les classes ne sont pas encore saisies
-            if class_count(ws, lv) < need:
+            if mates(ws, lv, sp) < need:
                 issues.append(issue("barrette_single", severity="warning", target=sp.id, target_type="sport",
-                                    sport=sp.name, level=lv.name, min=need, count=class_count(ws, lv)))
+                                    sport=sp.name, level=lv.name, min=need, count=mates(ws, lv, sp)))
                 continue
             if max((capacity.limit(p, sp.id, c.slot_id) for p in ws.places if p.id in sp.place_ids
                     for c in ws.timetable.cells), default=need) < need:  # type: ignore[union-attr]
@@ -495,14 +503,15 @@ class _Model:
         return self._pairs[key, sids]
 
     def _together(self) -> None:
-        """Barrette : une classe n'y va jamais seule. Assez d'autres classes de son niveau y font le même sport, dans
-        le même lieu et à la même heure."""
+        """Barrette : une classe n'y va jamais seule. Assez d'autres classes de son niveau (ou de tout niveau, si
+        la barrette les mélange) y font le même sport, dans le même lieu et à la même heure."""
         groups: dict[tuple, list[tuple]] = {}
         for qi, ci, p, pid in self.u:
             q = self.sessions[qi]
             for sp in self.ws.sports:
                 if sp.barrette and self._chosen(qi, p, pid, [sp.id]):
-                    groups.setdefault((q.level.name, q.week, q.minutes, ci, p, pid, sp.id), []).append((qi, ci, p, pid))
+                    who = ("", len(q.level.cycle)) if sp.barrette_mixed else (q.level.name, 0)
+                    groups.setdefault((who, q.week, q.minutes, ci, p, pid, sp.id), []).append((qi, ci, p, pid))
         for (*_, sid), keys in groups.items():
             # une classe n'a jamais deux séances au même moment : chaque terme est une classe
             there = [self._doing(key, (sid,)) for key in keys]
@@ -707,7 +716,9 @@ def explain(ws: Workspace) -> list[Issue]:
     for lv in distinct(ws):
         # une seule classe, ou juste assez pour une barrette
         few = [x for x in ws.levels if x.name == lv.name][:max(together(ws, sp) for sp in ws.sports)]
-        alone = ws.model_copy(update={"levels": few, "teachers": []})
+        # un niveau seul n'a pas les partenaires d'une barrette entre niveaux : on ne la lui impose pas
+        free = [sp.model_copy(update={"barrette": sp.barrette and not sp.barrette_mixed}) for sp in ws.sports]
+        alone = ws.model_copy(update={"levels": few, "teachers": [], "sports": free})
         if _possible(alone, pause) is False:
             out.append(issue("level_alone_impossible", target=lv.id, target_type="level", level=lv.name))
     if out:

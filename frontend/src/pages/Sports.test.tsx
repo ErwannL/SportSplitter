@@ -23,7 +23,7 @@ describe("SportsPage", () => {
     const foot = within(document.getElementById("col-s1")!);
     const hand = within(document.getElementById("col-s2")!);
     expect(hand.getByText("Aucune classe")).toBeInTheDocument();
-    expect(foot.getByText("EXT")).toBeInTheDocument();
+    expect(foot.getByText("DEHORS")).toBeInTheDocument();
     await u.click(foot.getByText("Prioritaire"));
     await u.click(foot.getByText("Barrette"));
     expect(ws().sports[0]).toMatchObject({ priority: false, barrette: true });
@@ -51,10 +51,17 @@ describe("SportsPage", () => {
     setWs(w);
     renderAt(<SportsPage />, "/sports");
     expect(screen.getByText(/n'est placé que si 2 classes/)).toBeInTheDocument();
-    expect(screen.getByText(/ne sera jamais placé/)).toBeInTheDocument();
+    expect(screen.getByText(/ne pourront pas le faire/)).toBeInTheDocument();
     act(() => useStore.getState().updatePlace("p1", { capacity: 2 }));
-    expect(screen.queryByText(/ne sera jamais placé/)).toBeNull();
+    expect(screen.queryByText(/ne pourront pas le faire/)).toBeNull();
+    const who = within(screen.getByRole("group", { name: "Avec qui ?" }));
+    expect(who.getByText("Même niveau")).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(who.getByText("Tous niveaux"));
+    expect(ws().sports[0].barretteMixed).toBe(true);
     await userEvent.click(screen.getByText("Barrette"));
     expect(screen.queryByText(/n'est placé que si/)).toBeNull();
+    act(() => useStore.setState({ ws: { ...ws(), preferences: { ...ws().preferences, scheduling: "fixed" } } }));
+    await userEvent.click(screen.getByText("Barrette"));
+    expect(screen.getByText(/seule à ses heures y va seule/)).toBeInTheDocument();
   });
 });

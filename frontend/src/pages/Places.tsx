@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { DayTeachers } from "../components/DayTeachers";
 import { Stepper } from "../components/RhythmEditor";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel, Segmented, StickyBar } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel, Segmented, StickyBar } from "../components/ui";
 import { capacityAt, MANY_CLASSES, mostClasses, sportLimit, withCapacityAt, withSportLimit } from "../lib/capacity";
 import { closest, placeColor, SWATCHES, textOn } from "../lib/colors";
 import { periodKey, segmentKey, type Key } from "../lib/i18n";
@@ -247,8 +247,15 @@ export function PlacesPage() {
                     ))}
                     {!ws.sports.some((sp) => sp.placeIds.includes(pl.id)) && <span className="italic text-slate-400">{t("places.unused")}</span>}
                   </div>
-                  <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
-                    <Checkbox label={t("places.outdoor")} hint={t("places.outdoorHint")} checked={pl.outdoor} onChange={(outdoor) => s.updatePlace(pl.id, { outdoor })} />
+                  <div role="group" aria-label={t("places.outdoorHint")}>
+                    <Segmented
+                      value={pl.outdoor ? "out" : "in"}
+                      onChange={(v) => s.updatePlace(pl.id, { outdoor: v === "out" })}
+                      options={[
+                        { value: "in", label: t("places.indoor") },
+                        { value: "out", label: t("places.outdoor") },
+                      ]}
+                    />
                   </div>
                   {pl.outdoor && <p className="px-1 text-xs text-slate-500">{t("places.outdoorOn")}</p>}
                   <SectionLabel>{t("places.capacity")}</SectionLabel>

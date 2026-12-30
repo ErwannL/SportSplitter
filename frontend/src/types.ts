@@ -74,6 +74,8 @@ export interface Sport {
   name: string;
   priority: boolean;
   barrette: boolean;
+  /** barrette entre niveaux : une 4e peut y aller avec une 3e */
+  barretteMixed?: boolean;
   placeIds: string[];
   /** qui encadre ce sport, jour par jour */
   teachersByDay?: DayTeachersMap;

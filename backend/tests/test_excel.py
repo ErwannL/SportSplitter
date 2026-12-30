@@ -171,7 +171,7 @@ def test_export_multi_en_with_violations():
     s1 = wb["Solution 1"]
     texts = [s1.cell(r, 1).value for r in range(1, 12)]
     assert "Broken rules" in texts
-    assert any(isinstance(t, str) and t.startswith("“L” uses an outdoor place (Field) during winter (1st")
+    assert any(isinstance(t, str) and t.startswith("“L” is outside (Field) during winter (1st")
                for t in texts)
     assert "Sep - Nov" in texts
     s2 = wb["Solution 2"]

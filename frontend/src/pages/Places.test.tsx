@@ -66,9 +66,9 @@ describe("PlacesPage", () => {
     expect(place("p2").capacity).toBe(1);
     await u.click(gym.getByLabelText("Plus"));
     expect(place("p2").capacity).toBe(2);
-    await u.click(gym.getByText("Extérieur"));
+    await u.click(gym.getByText("Dehors"));
     expect(place("p2").outdoor).toBe(true);
-    expect(gym.getByText(/comme une piscine/)).toBeInTheDocument();
+    expect(gym.getByText(/évité en hiver/)).toBeInTheDocument();
     await u.click(gym.getByText("Tout"));
     expect(place("p2").availability).toEqual({ "0-0": ["Q1", "Q2", "Q3", "Q4"], "1-0": ["Q1", "Q2", "Q3", "Q4"] });
     await u.click(gym.getByText("Vider"));

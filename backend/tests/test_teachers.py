@@ -361,10 +361,10 @@ def test_barrette_needs_two_classes_in_the_same_place():
     assert res.status == "ok"
     for sol in res.solutions:
         assert sol.plan["a"] == sol.plan["b"] and ["s"] in sol.plan["a"].values()
-    # seule sur son créneau : la barrette est ignorée et signalée
+    # les horaires sont fixés : seule sur son créneau, elle fait le sport seule, même obligatoire
     ws.teachers[1].lessons = [at("b", day="J1")]
     res = solve(ws)
-    assert "barrette_alone" in codes(res) and res.solutions[0].plan["a"] == {"S1": ["t"], "S2": ["t"]}
+    assert res.status == "ok" and all(["s"] in sol.plan[c].values() for sol in res.solutions for c in "ab")
     # assez de monde et de place, mais le lieu n'est jamais libre à leurs heures
     ws.teachers[1].lessons = [at("b")]
     ws.places[0].availability = {"1-0": list(ALL)}
@@ -376,12 +376,16 @@ def test_barrette_needs_two_classes_in_the_same_place():
 
 
 def test_barrette_partner_must_be_able_to_do_the_sport_too():
-    """« b » a cours avec « a », mais son autre cours est sans partenaire : ni l'une ni l'autre ne peut le faire."""
+    """« b » a cours avec « a », mais son autre cours est sans partenaire : la barrette n'est imposée à aucune."""
     sports = [sport("s", ["gym"], barrette=True), sport("t", ["salle", "cour"])]
     ws = small({"X": [at("a")], "Y": [at("b"), at("b", day="J1")]}, {"a": "6e", "b": "6e"},
                [place("gym", FREE, capacity=2), place("salle", FREE), place("cour", FREE)], sports)
-    alone = [i for i in solve(ws).issues if i.code == "barrette_alone"]
-    assert [i.params["classes"] for i in alone] == ["a, b"]
+    ws.sports[0].priority = True
+    res = solve(ws)
+    assert res.status == "ok" and res.issues == []
+    assert all(["s"] in sol.plan[c].values() for sol in res.solutions for c in "ab")
+    # mais à l'heure qu'ils ont en commun, ils y vont ensemble
+    assert all(sol.plan["a"] == sol.plan["b"] for sol in res.solutions)
 
 
 def test_same_level_in_one_place():
@@ -675,3 +679,17 @@ def test_slash_means_week_a_then_week_b():
 def test_6e_is_a_class_when_classes_are_written_with_one_letter():
     assert teachers_io.split_class("6E", True) == teachers_io.split_class("6 e", True) == ("6e", "E")
     assert teachers_io.split_class("6E") == teachers_io.split_class("6ème", True) == ("6e", "")
+
+
+def test_barrette_between_levels():
+    """« x » (6e) et « y » (5e) ont cours en même temps : ensemble seulement si la barrette mélange les niveaux."""
+    def run(mixed):
+        ws = small({"X": [at("x")], "Y": [at("y")]}, {"x": "6e", "y": "5e"},
+                   [place("gym", FREE, capacity=2), place("salle", FREE, capacity=2)],
+                   [sport("s", ["gym"], barrette=True, mixed=mixed), sport("t", ["salle"])],
+                   lv=[level(n, ["s", "t"], mode="semestre") for n in ("6e", "5e")])
+        res = solve(ws)
+        assert res.status == "ok"
+        return {tuple(tuple(p for p, s in sol.plan[c].items() if s == ["s"]) for c in "xy") for sol in res.solutions}
+    assert any(x != y for x, y in run(False))
+    assert all(x == y and x for x, y in run(True))

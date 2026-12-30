@@ -310,3 +310,22 @@ def test_impossible_sports_are_ignored_so_others_can_repeat():
     warned = {i.params.get("sport") for i in res.issues if i.severity == "warning"}
     assert {"Tennis", "Bad"} <= warned
     assert any(i.code == "barrette_capacity" for i in res.issues)
+
+
+def test_barrette_between_levels():
+    """Une classe par niveau : la barrette n'est possible que si elle mélange les niveaux."""
+    tt = grid(days=1, minutes=[60, 60])
+
+    def run(mixed, **settings):
+        return solve(workspace(tt, [level(n, ["b", "s"], mode="semestre") for n in ("6e", "5e")],
+                               [sport("b", ["gym"], priority=True, barrette=True, mixed=mixed), sport("s", ["gym"])],
+                               [place("gym", slots(tt), capacity=2)], **settings))
+    assert "barrette_single" in codes(run(False).issues)
+    res = run(True)
+    assert res.status == "ok"
+    for sol in res.solutions:
+        spots = {(a.period, a.day, a.row): 0 for a in sol.assignments if a.sport_id == "b"}
+        for a in sol.assignments:
+            if a.sport_id == "b":
+                spots[a.period, a.day, a.row] += 1
+        assert spots and set(spots.values()) == {2}

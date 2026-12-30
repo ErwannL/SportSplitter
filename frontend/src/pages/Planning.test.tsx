@@ -200,7 +200,7 @@ describe("PlanningPage : résultats", () => {
     await u.click(screen.getByText("Générer les plannings"));
     expect(await screen.findByText("Plannings générés")).toBeInTheDocument();
     expect(screen.getByText(/3\+ combinaison/)).toBeInTheDocument();
-    expect(screen.getByText(/utilise un lieu extérieur|outdoor place/)).toBeInTheDocument();
+    expect(screen.getByText(/est dehors|is outside/)).toBeInTheDocument();
     expect(screen.getAllByText("?").length).toBeGreaterThan(0);
     const counter = () => screen.getByText("Solution", { exact: false, selector: "span" }).textContent;
     await u.click(screen.getByLabelText("Précédente"));

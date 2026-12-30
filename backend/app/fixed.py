@@ -110,6 +110,7 @@ class _Fixed:
         self.again: list = []  # sports refaits alors que le niveau en a assez : ses autres lieux sont pleins
         self.repeats: list = []  # répétitions inévitables : moins de sports que de périodes
         self.prio: list = []
+        self.alone: list = []  # barrette : cours faits seul alors qu'une autre classe a cours au même moment
         # at[cours, segment] -> [(sport, lieu, variable)]
         self.at: dict[tuple[int, str], list] = {}
         winter = set(cfg.winter_segments) if cfg.winter_rule != "off" else set()
@@ -117,7 +118,9 @@ class _Fixed:
         by_class: dict[str, list[tuple[int, Course]]] = {}
         for qi, q in enumerate(self.courses):
             by_class.setdefault(q.cls.id, []).append((qi, q))
+        # les horaires sont fixés : une classe sans partenaire possible fait le sport en barrette seule
         self.paired = {s.id: self._pairs(s.id, by_class) for s in ws.sports if s.barrette}
+        self.few: dict[tuple[str, int, int], list[str]] = {}
         ignored: dict[tuple[str, str, str], list[str]] = {}
         for mine in by_class.values():
             self._class(mine, winter, ignored)
@@ -125,6 +128,9 @@ class _Fixed:
             level = next(lv.name for lv in ws.levels if lv.id == lid)
             self.issues.append(issue(why, severity="warning", target=sid, target_type="sport", level=level,
                                      sport=self.sports[sid].name, classes=", ".join(names), count=cfg.barrette_min_groups))
+        for (lid, count, needed), names in self.few.items():  # une ligne par niveau, pas une par classe
+            self.issues.append(issue("few_sports", severity="warning" if cfg.allow_repeat else "error", target=lid,
+                                     target_type="level", level=", ".join(names), count=count, periods=needed))
         self._together()
         self._capacity()
 
@@ -140,25 +146,27 @@ class _Fixed:
                 continue
             if place.outdoor and self.ws.settings.winter_rule == "hard" and winter.intersection(segs):
                 continue
-            if self.sports[sid].barrette and capacity.least(place, sid, q.slots) < self.ws.settings.barrette_min_groups:
+            if q.cls.id in self.paired.get(sid, ()) and capacity.least(place, sid, q.slots) < self.ws.settings.barrette_min_groups:
                 continue
             if all(seg in place.availability.get(slot, []) for slot in q.slots for seg in segs):
                 out.append(place)
         return out
 
-    def _partners(self, q: Course) -> list[int]:
-        """Cours d'autres classes du même niveau, exactement au même moment, avec un autre professeur (barrette)."""
+    def _partners(self, q: Course, sid: str) -> list[int]:
+        """Cours d'autres classes, exactement au même moment, avec un autre professeur (barrette). Du même niveau, ou
+        de tout niveau qui fait ce sport si la barrette mélange les niveaux."""
+        mixed = self.sports[sid].barrette_mixed
         return [i for i, o in enumerate(self.courses)
-                if o.level.id == q.level.id and o.cls.id != q.cls.id and o.teacher.id != q.teacher.id
+                if (o.level.id == q.level.id or mixed) and o.cls.id != q.cls.id and o.teacher.id != q.teacher.id
                 and o.day == q.day and set(q.rows) <= set(o.rows) and set(q.weeks) <= set(o.weeks)]
 
     def _paired(self, qi: int, sid: str, among: set[str]) -> bool:
         """Assez d'autres classes, parmi ``among``, pour faire ce sport en barrette pendant ce cours ?"""
-        others = {self.courses[i].cls.id for i in self._partners(self.courses[qi])}
+        others = {self.courses[i].cls.id for i in self._partners(self.courses[qi], sid)}
         return len(others & among) >= self.ws.settings.barrette_min_groups - 1
 
     def _pairs(self, sid: str, by_class: dict) -> set[str]:
-        """Classes qui peuvent faire ce sport en barrette : à tous les cours concernés, une autre classe du niveau,
+        """Classes qui peuvent faire ce sport en barrette : à tous les cours concernés, une autre classe,
         qui le peut elle aussi, a cours au même moment."""
         left = {cid for cid, mine in by_class.items() if sid in mine[0][1].level.sport_ids}
         while True:
@@ -172,13 +180,11 @@ class _Fixed:
     def _why(self, sid: str, cid: str) -> str:
         """Raison pour laquelle une classe ne peut jamais faire ce sport."""
         sp = self.sports[sid]
-        if not sp.barrette:
+        if cid not in self.paired.get(sid, ()):
             return "sport_unusable"
         room = max((capacity.limit(p, sid, c.slot_id) for p in self.ws.places if p.id in sp.place_ids
                     for c in self.ws.timetable.cells), default=0)  # type: ignore[union-attr]
-        if room < self.ws.settings.barrette_min_groups:
-            return "barrette_capacity"
-        return "sport_unusable" if cid in self.paired[sid] else "barrette_alone"
+        return "barrette_capacity" if room < self.ws.settings.barrette_min_groups else "sport_unusable"
 
     def _class(self, mine: list[tuple[int, Course]], winter: set[str], ignored: dict) -> None:
         m, cfg = self.m, self.ws.settings
@@ -190,10 +196,10 @@ class _Fixed:
 
         def fits(s: str) -> bool:
             """Le sport tient-il pour tous les cours d'au moins une activité d'au moins une période ?"""
-            def ok(qi: int, q: Course, p: str) -> bool:
-                pair = not self.sports[s].barrette or self._paired(qi, s, self.paired[s])
+            def ok(qi: int, p: str) -> bool:
+                pair = cls.id not in self.paired.get(s, ()) or self._paired(qi, s, self.paired[s])
                 return pair and bool(options[qi, p, s])
-            return any(all(ok(qi, q, p) for qi, q in mine if q.act == k) for p in periods for k in acts)
+            return any(all(ok(qi, p) for qi, q in mine if q.act == k) for p in periods for k in acts)
 
         known = [s for s in dict.fromkeys(lv.sport_ids) if s in self.sports]
         sports = [s for s in known if fits(s)]
@@ -205,8 +211,7 @@ class _Fixed:
             self.issues.append(issue("class_no_sport", target=cls.id, target_type="level", level=cls.name))
             return
         if len(sports) < needed:
-            self.issues.append(issue("few_sports", severity="warning" if cfg.allow_repeat else "error", target=lv.id,
-                                     target_type="level", level=cls.name, count=len(sports), periods=needed))
+            self.few.setdefault((lv.id, len(sports), needed), []).append(cls.name)
         priority = [s for s in sports if self.sports[s].priority]
         if cfg.priority_required and len(priority) > needed:
             self.issues.append(issue("too_many_priority", target=lv.id, target_type="level", level=cls.name,
@@ -264,7 +269,8 @@ class _Fixed:
     def _together(self) -> None:
         """Un professeur qui a deux classes en même temps les garde ensemble : même sport, même lieu. Pareil pour
         deux professeurs qui ont la même classe à la même heure (co-intervention).
-        Un sport en barrette réunit au moins ``barrette_min_groups`` classes du niveau dans le même lieu."""
+        Un sport en barrette réunit au moins ``barrette_min_groups`` classes dans le même lieu. Une classe
+        qui n'a pas de partenaire à toutes ses heures est réunie avec d'autres autant que possible."""
         m = self.m
         self.group = list(range(len(self.courses)))  # cours réunis -> numéro du premier
         for i, a in enumerate(self.courses):
@@ -283,10 +289,15 @@ class _Fixed:
         for (qi, p, s, pid), z in self.z.items():
             if not self.sports[s].barrette:
                 continue
-            partners = self._partners(self.courses[qi])
+            always = self.courses[qi].cls.id in self.paired[s]
+            partners = self._partners(self.courses[qi], s)
             for seg in PERIODS[p]:
                 same = [o for i in partners for s2, pl2, o in self.at.get((i, seg), []) if (s2, pl2) == (s, pid)]
-                m.add(sum(same) >= need * z)
+                if always:
+                    m.add(sum(same) >= need * z)
+                elif len(same) >= need:  # pas de partenaire à toutes ses heures : ensemble quand ça tombe bien
+                    self.alone.append(m.new_bool_var(""))
+                    m.add(sum(same) >= need * (z - self.alone[-1]))
 
     def _capacity(self) -> None:
         """Un lieu accueille plus ou moins de classes selon le sport et l'heure (voir ``capacity.py``). Des classes
@@ -422,10 +433,19 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         return SolveResult(status="infeasible", issues=blocked + issues)
 
     best = [solver.value(c) for c in costs]
-    solutions = [model.extract(solver, 0)]
-    # variantes de même qualité, volontairement différentes les unes des autres
     for cost, value in zip(costs, best, strict=True):
         model.m.add(cost <= value)
+    if model.alone:  # à qualité égale, réunir le plus possible les classes en barrette
+        for var in [*model.x.values(), *model.z.values()]:
+            model.m.add_hint(var, solver.value(var))
+        model.m.minimize(sum(model.alone))
+        better = _solver(cfg.time_limit / 4)
+        if better.solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE):  # pragma: no branch  (l'indice suffit)
+            solver = better
+            model.m.add(sum(model.alone) <= sum(solver.value(v) for v in model.alone))
+        model.m.clear_hints()
+    solutions = [model.extract(solver, 0)]
+    # variantes de même qualité, volontairement différentes les unes des autres
     rng = random.Random(1)
     seen = {_key(solutions[0])}
     deadline, repeats = time.monotonic() + cfg.time_limit, 0

@@ -7,7 +7,7 @@ import { sportLimit } from "../lib/capacity";
 import { otherNames } from "../lib/text";
 import { useT } from "../prefs";
 import { freeName, useStore } from "../store";
-import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
 import type { Sport } from "../types";
 
 export function SportsPage() {
@@ -62,10 +62,22 @@ export function SportsPage() {
                   <Checkbox label={t("sports.barrette")} hint={t("sports.barretteHint")} checked={sp.barrette} onChange={(barrette) => s.updateSport(sp.id, { barrette })} />
                 </div>
                 {sp.barrette && (
-                  <p className="px-1 text-xs text-slate-500">
-                    {t("sports.barretteOn", { count: pair })}
-                    {tooSmall(sp) && <span role="alert" className="mt-1 block font-semibold text-amber-800">{t("sports.barretteRoom", { count: pair })}</span>}
-                  </p>
+                  <>
+                    <div role="group" aria-label={t("sports.barretteWith")}>
+                      <Segmented
+                        value={sp.barretteMixed ? "mixed" : "same"}
+                        onChange={(v) => s.updateSport(sp.id, { barretteMixed: v === "mixed" })}
+                        options={[
+                          { value: "same", label: t("sports.barretteSame") },
+                          { value: "mixed", label: t("sports.barretteMixed") },
+                        ]}
+                      />
+                    </div>
+                    <p className="px-1 text-xs text-slate-500">
+                      {t(ws.preferences.scheduling === "fixed" ? "sports.barretteFixed" : "sports.barretteOn", { count: pair })}
+                      {tooSmall(sp) && <span role="alert" className="mt-1 block font-semibold text-amber-800">{t("sports.barretteRoom", { count: pair })}</span>}
+                    </p>
+                  </>
                 )}
                 <SectionLabel>{t("sports.places")}</SectionLabel>
                 <div className="flex flex-col gap-2">

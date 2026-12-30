@@ -42,7 +42,7 @@ def test_dump_relaxed_lists_warnings_and_violations():
     files = _files(dump_zip(ws)[1])
     assert files["erreurs.txt"] == "(aucun)\n"
     assert "[relaxed]" in files["avertissements.txt"] and "[winter_outdoor]" in files["avertissements.txt"]
-    assert "extérieur" in files["LISEZMOI.txt"] and "(tronqué)" not in files["LISEZMOI.txt"]
+    assert "dehors" in files["LISEZMOI.txt"] and "(tronqué)" not in files["LISEZMOI.txt"]
 
 
 def test_dump_endpoint(client):

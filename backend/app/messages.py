@@ -26,7 +26,7 @@ FR: dict[str, str] = {
                       "(vérifiez les disponibilités des lieux)."),
     "not_enough_sports": "« {level} » a {count} sport(s) pour {periods} périodes et la répétition est désactivée.",
     "relaxed": "Aucun planning parfait : la meilleure solution a {count} écart(s) aux règles.",
-    "winter_outdoor": "« {level} » utilise un lieu extérieur ({place}) pendant l'hiver ({period}).",
+    "winter_outdoor": "« {level} » est dehors ({place}) pendant l'hiver ({period}).",
     "duration_impossible": ("« {level} » a une séance de {duration} mais aucune suite de créneaux ouverts "
                             "de cette durée n'existe dans la grille."),
     "too_many_sessions": "« {level} » a {count} séances dans une semaine pour seulement {days} jours.",
@@ -47,8 +47,6 @@ FR: dict[str, str] = {
     "class_no_sport": ("« {level} » n'a aucun sport possible : aucun lieu de ses sports n'est disponible "
         "pendant ses cours."),
     "few_sports": "« {level} » n'a que {count} sport(s) possible(s) pour {periods} activités dans l'année.",
-    "barrette_alone": ("« {sport} » est ignoré pour {classes} ({level}) : il est en barrette, mais aucune autre classe "
-                       "de {level} ne peut le faire avec elles à toutes leurs heures."),
     "sport_unusable": "« {sport} » est ignoré pour {classes} ({level}) : aucun lieu possible pendant leurs cours.",
     "course_no_place": ("« {level} » avec {teacher} n'a aucun lieu libre le {day} à {time} ({period}) : "
         "{count} professeur(s) ont cours en même temps."),
@@ -92,7 +90,7 @@ EN: dict[str, str] = {
     "level_blocked": "“{level}”: {count} period(s) with no possible sport (check place availability).",
     "not_enough_sports": "“{level}” has {count} sport(s) for {periods} periods and repetition is disabled.",
     "relaxed": "No perfect planning: the best solution breaks the rules {count} time(s).",
-    "winter_outdoor": "“{level}” uses an outdoor place ({place}) during winter ({period}).",
+    "winter_outdoor": "“{level}” is outside ({place}) during winter ({period}).",
     "duration_impossible": ("“{level}” has a {duration} session but no run of open slots of that length "
                             "exists in the grid."),
     "too_many_sessions": "“{level}” has {count} sessions in one week for only {days} days.",
@@ -112,8 +110,6 @@ EN: dict[str, str] = {
         "will be together."),
     "class_no_sport": "“{level}” has no possible sport: no place of its sports is available during its lessons.",
     "few_sports": "“{level}” only has {count} possible sport(s) for {periods} activities in the year.",
-    "barrette_alone": ("“{sport}” is ignored for {classes} ({level}): it is paired, but no other class of {level} "
-                       "can do it with them at all their times."),
     "sport_unusable": "“{sport}” is ignored for {classes} ({level}): no possible place during their lessons.",
     "course_no_place": ("“{level}” with {teacher} has no free place on {day} at {time} ({period}): {count} "
         "teacher(s) have a lesson at the same time."),

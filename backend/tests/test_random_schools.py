@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 
 import pytest
 
+from app.fixed import _Fixed
 from app.schemas import PERIODS, Lesson, Solution, Teacher, Workspace
 from app.solver import solve
 
@@ -27,7 +28,8 @@ def draw(r: random.Random) -> Workspace:
                     sportCapacity={s: r.choice([1, 2]) for s in sids if r.random() < 0.25})
               for i in range(r.choice([1, 2, 3]))]
     pids = [p.id for p in places]
-    sports = [sport(s, r.sample(pids, r.randint(1, len(pids))), priority=r.random() < 0.15, barrette=r.random() < 0.2)
+    sports = [sport(s, r.sample(pids, r.randint(1, len(pids))), priority=r.random() < 0.15, barrette=r.random() < 0.3,
+                    mixed=r.random() < 0.5)
               for s in sids]
     levels = [level(name, r.sample(sids, r.randint(1, 5)), mode=r.choice(["trimestre", "semestre", "cycles"]),
                     cycle=r.choice([[[60]], [[120]], [[60, 60]], [[60], [120]], [[60], []]]))
@@ -67,7 +69,6 @@ def broken_rules(ws: Workspace, sol: Solution) -> set[str]:
         (spot,), sp, who = a.placements, sports[a.sport_id], a.class_id or a.level_id
         pl, segs = places[spot.place_id], PERIODS[a.period]
         day = ws.timetable.days[a.day]  # type: ignore[union-attr]
-        pairs[a.level_id, sp.id, pl.id, a.week, a.day, a.row, a.span, a.period].add(who)
         chosen = [x.teachers_by_day[day] for x in (sp, pl) if x.teachers_by_day.get(day)]
         for t in spot.teacher_ids:
             if not chosen and teachers[t].place_ids and pl.id not in teachers[t].place_ids:
@@ -85,13 +86,16 @@ def broken_rules(ws: Workspace, sol: Solution) -> set[str]:
             limit = min(pl.capacities.get(slot, pl.capacity), pl.sport_capacity.get(sp.id, 99))
             for w in range(a.week, weeks, weeks if fixed else len(levels[a.level_id].cycle)):
                 for q in segs:
+                    pairs["" if sp.barrette_mixed else a.level_id, sp.id, pl.id, w, a.day, r, q].add(who)
                     full[pl.id, a.day, r, q, w] += 1 / limit
                     busy.update([(x, a.day, r, q, w) for x in (who, *spot.teacher_ids)])
     if max(full.values()) > 1.0001:
         out.add("lieu trop plein")
     if max(busy.values()) > 1:
         out.add("classe ou prof à deux endroits")
-    if any(sports[k[1]].barrette and len(v) < ws.settings.barrette_min_groups for k, v in pairs.items()):
+    # horaires fixés : une classe qui n'a pas de partenaire à toutes ses heures a le droit d'y aller seule
+    due = _Fixed(ws).paired if fixed else {s.id: {*sol.plan} for s in ws.sports if s.barrette}
+    if any(v & due.get(k[1], set()) and len(v) < ws.settings.barrette_min_groups for k, v in pairs.items()):
         out.add("barrette seule")
     level_of = {c.id: c.level_id for c in ws.classes}
     for who, plan in sol.plan.items():
