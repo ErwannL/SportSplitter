@@ -5,7 +5,7 @@ import { ImportReport } from "../components/ImportReport";
 import { TabIssues } from "../components/IssueList";
 import { fmtDuration } from "../components/RhythmEditor";
 import { TimetableGrid } from "../components/TimetableGrid";
-import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented, StickyBar } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, PageHeader, Pills, SectionLabel, Segmented, StickyBar } from "../components/ui";
 import { api } from "../lib/api";
 import { useImport } from "../lib/importing";
 import { lessonsAt, paintLesson, weeklyMinutes } from "../lib/teachers";
@@ -26,6 +26,7 @@ export function TeachersPage() {
   const { ws } = s;
   const imp = useImport();
   const fixed = ws.preferences.scheduling === "fixed";
+  const paired = ws.sports.filter((x) => x.barrette);
   const [brush, setBrush] = useState<Brush>({ classIds: [], week: "all" });
   const [fresh, setFresh] = useState("");
   const add = () => setFresh(s.addTeacher(freeName((n) => t("teachers.defaultName", { n }), ws.teachers.map((x) => x.name))));
@@ -111,6 +112,13 @@ export function TeachersPage() {
                   onPick={(id) => s.updateTeacher(teacher.id, { placeIds: [...teacher.placeIds, id] })}
                   onCreate={(name) => s.updateTeacher(teacher.id, { placeIds: [...teacher.placeIds, s.addPlace(name)] })}
                 />
+                {fixed && paired.length > 0 && (
+                  <>
+                    <SectionLabel>{t("teachers.solo")}</SectionLabel>
+                    <p className="px-1 text-xs text-slate-500">{t("teachers.soloHint")}</p>
+                    <Pills label={t("teachers.solo")} options={paired} value={teacher.soloSportIds ?? []} onToggle={(id) => s.toggleSolo(teacher.id, id)} />
+                  </>
+                )}
                 {fixed && <Lessons teacher={teacher} brush={brush} />}
               </Column>
             ))}

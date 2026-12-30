@@ -7,7 +7,7 @@ import { sportLimit } from "../lib/capacity";
 import { otherNames } from "../lib/text";
 import { useT } from "../prefs";
 import { freeName, useStore } from "../store";
-import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel, Segmented } from "../components/ui";
+import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, Pills, SectionLabel, Segmented } from "../components/ui";
 import type { Sport } from "../types";
 
 export function SportsPage() {
@@ -77,6 +77,17 @@ export function SportsPage() {
                       {t(ws.preferences.scheduling === "fixed" ? "sports.barretteFixed" : "sports.barretteOn", { count: pair })}
                       {tooSmall(sp) && <span role="alert" className="mt-1 block font-semibold text-amber-800">{t("sports.barretteRoom", { count: pair })}</span>}
                     </p>
+                    {ws.preferences.scheduling === "fixed" && ws.teachers.length > 0 && (
+                      <>
+                        <SectionLabel>{t("sports.solo")}</SectionLabel>
+                        <Pills
+                          label={t("sports.solo")}
+                          options={ws.teachers}
+                          value={ws.teachers.filter((x) => x.soloSportIds?.includes(sp.id)).map((x) => x.id)}
+                          onToggle={(id) => s.toggleSolo(id, sp.id)}
+                        />
+                      </>
+                    )}
                   </>
                 )}
                 <SectionLabel>{t("sports.places")}</SectionLabel>

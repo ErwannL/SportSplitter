@@ -192,6 +192,8 @@ interface State {
   closeReport: () => void;
   addTeacher: (name: string) => string;
   updateTeacher: (id: string, patch: Partial<Teacher>) => void;
+  /** ce prof veut-il ou non la barrette pour ce sport ? (bascule) */
+  toggleSolo: (teacherId: string, sportId: string) => void;
   removeTeacher: (id: string) => void;
   /** Crée la classe (ou retrouve celle du même nom) et la met dans ce niveau. */
   addClass: (name: string, levelId: string | null) => string;
@@ -316,6 +318,14 @@ export const useStore = create<State>((set, get) => {
     },
     updateTeacher: (id, patch) =>
       mutate((ws) => ({ ...ws, teachers: ws.teachers.map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
+    toggleSolo: (teacherId, sportId) =>
+      mutate((ws) => ({
+        ...ws,
+        teachers: ws.teachers.map((x) => {
+          const solo = x.soloSportIds ?? [];
+          return x.id === teacherId ? { ...x, soloSportIds: solo.includes(sportId) ? solo.filter((s) => s !== sportId) : [...solo, sportId] } : x;
+        }),
+      })),
     removeTeacher: (id) => mutate((ws) => {
       const without = <T extends { teachersByDay?: DayTeachersMap }>(x: T): T =>
         x.teachersByDay
@@ -413,6 +423,7 @@ export const useStore = create<State>((set, get) => {
         ...ws,
         sports: ws.sports.filter((s) => s.id !== id),
         levels: ws.levels.map((l) => ({ ...l, sportIds: l.sportIds.filter((s) => s !== id) })),
+        teachers: ws.teachers.map((x) => ({ ...x, soloSportIds: (x.soloSportIds ?? []).filter((s) => s !== id) })),
         places: ws.places.map((p) => ({ ...p, sportCapacity: Object.fromEntries(Object.entries(p.sportCapacity ?? {}).filter(([s]) => s !== id)) })),
       }), nameOf(get().ws.sports, id)),
 

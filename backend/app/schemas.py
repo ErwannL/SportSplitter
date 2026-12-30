@@ -124,6 +124,8 @@ class Teacher(Camel):
     name: str
     # lieux attribués au professeur (vide = tous)
     place_ids: list[str] = Field(default_factory=list, alias="placeIds")
+    # sports en barrette que le professeur préfère faire seul avec sa classe (emplois du temps des profs)
+    solo_sport_ids: list[str] = Field(default_factory=list, alias="soloSportIds")
     lessons: list[Lesson] = Field(default_factory=list)
 
 

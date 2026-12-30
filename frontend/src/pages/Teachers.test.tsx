@@ -1,8 +1,9 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyWorkspace, useStore } from "../store";
 import { fixedWs, jsonRes, mockFetch, renderAt, setWs } from "../test/utils";
+import { SportsPage } from "./Sports";
 import { TeachersPage } from "./Teachers";
 
 const ws = () => useStore.getState().ws;
@@ -79,6 +80,27 @@ describe("TeachersPage", () => {
     expect(ws().teachers[1].placeIds).toEqual(["p1", ws().places[1].id]);
     await u.click(bob.getByLabelText("Retirer Stade"));
     expect(ws().teachers[1].placeIds).toEqual([ws().places[1].id]);
+  });
+  it("un prof refuse la barrette pour un sport, visible aussi dans Sports, oublié avec le sport", async () => {
+    const w = fixedWs();
+    const sp = w.sports[0];
+    const [prof] = w.teachers;
+    setWs(w);
+    const { unmount } = renderAt(<TeachersPage />);
+    expect(screen.queryByRole("group", { name: "Pas de barrette pour" })).toBeNull();
+    act(() => useStore.getState().updateSport(sp.id, { barrette: true }));
+    const pill = () => within(within(column(prof.id)).getByRole("group", { name: "Pas de barrette pour" })).getByText(sp.name);
+    await userEvent.click(pill());
+    expect(pill()).toHaveAttribute("aria-pressed", "true");
+    unmount();
+    renderAt(<SportsPage />);
+    const there = within(within(column(sp.id)).getByRole("group", { name: "Profs qui n'en veulent pas" })).getByText(prof.name);
+    expect(there).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(there);
+    expect(ws().teachers[0].soloSportIds).toEqual([]);
+    await userEvent.click(there);
+    act(() => useStore.getState().removeSport(sp.id));
+    expect(ws().teachers[0].soloSportIds).toEqual([]);
   });
   it("place les classes à la souris : poser, glisser, retirer", async () => {
     setWs(fixedWs());

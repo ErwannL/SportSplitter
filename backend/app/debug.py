@@ -34,7 +34,8 @@ def summary(ws: Workspace) -> str:
         out.append(f"\nPROFESSEURS ({len(ws.teachers)}), horaires : {ws.preferences.scheduling}")
         for t in ws.teachers:
             where = ", ".join(places.get(p, f"<lieu supprimé {p}>") for p in t.place_ids) or "tous"
-            out.append(f"  - {t.name} [{t.id}] : lieux {where}")
+            solo = "".join(f", pas de barrette pour {names.get(s, s)}" for s in t.solo_sport_ids)
+            out.append(f"  - {t.name} [{t.id}] : lieux {where}{solo}")
             for le in t.lessons:
                 who = " + ".join(classes.get(c, f"<classe supprimée {c}>") for c in le.class_ids)
                 week = "" if le.week == "all" else f" (semaine {le.week})"

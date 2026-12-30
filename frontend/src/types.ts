@@ -66,6 +66,8 @@ export interface Teacher {
   name: string;
   /** lieux attribués (vide = tous) */
   placeIds: string[];
+  /** sports en barrette que ce prof préfère faire seul avec sa classe */
+  soloSportIds?: string[];
   lessons: Lesson[];
 }
 

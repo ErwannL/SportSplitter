@@ -74,6 +74,12 @@ class Course:
                 and bool(set(self.weeks) & set(other.weeks)))
 
 
+def lateness(ws: Workspace, x: dict[tuple[str, str, int, str], cp_model.IntVar]) -> cp_model.LinearExprT:
+    """Retard des sports prioritaires dans l'année : 0 si toutes les classes les font dès la première période."""
+    first = {s.id for s in ws.sports if s.priority}
+    return sum((int(p[1:]) - 1) * var for (_, p, _, s), var in x.items() if s in first)
+
+
 def courses(ws: Workspace) -> list[Course]:
     levels = {lv.id: lv for lv in ws.levels}
     classes = {c.id: c for c in ws.classes}
@@ -151,12 +157,19 @@ class _Fixed:
                 out.append(place)
         return out
 
+    def _solo(self, q: Course, sid: str) -> bool:
+        """Le professeur de ce cours refuse-t-il la barrette pour ce sport ? (lui, ou celui qui est avec lui)"""
+        return self.sports[sid].barrette and any(sid in o.teacher.solo_sport_ids for o in self.courses
+                                                 if o.cls.id == q.cls.id and o.meets(q))
+
     def _partners(self, q: Course, sid: str) -> list[int]:
         """Cours d'autres classes, exactement au même moment, avec un autre professeur (barrette). Du même niveau, ou
         de tout niveau qui fait ce sport si la barrette mélange les niveaux."""
+        if self._solo(q, sid):
+            return []
         mixed = self.sports[sid].barrette_mixed
         return [i for i, o in enumerate(self.courses)
-                if (o.level.id == q.level.id or mixed) and o.cls.id != q.cls.id and o.teacher.id != q.teacher.id
+                if not self._solo(o, sid) and (o.level.id == q.level.id or mixed) and o.cls.id != q.cls.id and o.teacher.id != q.teacher.id
                 and o.day == q.day and set(q.rows) <= set(o.rows) and set(q.weeks) <= set(o.weeks)]
 
     def _paired(self, qi: int, sid: str, among: set[str]) -> bool:
@@ -284,6 +297,7 @@ class _Fixed:
                     right = {(s, pl): z for s, pl, z in self.at.get((j, seg), [])}
                     for key in left.keys() | right.keys():
                         m.add(left.get(key, 0) == right.get(key, 0))
+        self._apart()
         need = self.ws.settings.barrette_min_groups - 1
         for (qi, p, s, pid), z in self.z.items():
             if not self.sports[s].barrette:
@@ -297,6 +311,18 @@ class _Fixed:
                 elif len(same) >= need:  # pas de partenaire à toutes ses heures : ensemble quand ça tombe bien
                     self.alone.append(m.new_bool_var(""))
                     m.add(sum(same) >= need * (z - self.alone[-1]))
+
+    def _apart(self) -> None:
+        """Un professeur qui refuse la barrette pour un sport n'y a jamais une autre classe avec lui."""
+        for i, a in enumerate(self.courses):
+            for j, b in enumerate(self.courses):
+                if self.group[i] == self.group[j] or not a.meets(b):
+                    continue
+                for seg in SEGMENTS:
+                    theirs = {(s, pl): z for s, pl, z in self.at.get((j, seg), [])}
+                    for s, pl, z in self.at.get((i, seg), []):
+                        if (s, pl) in theirs and self._solo(a, s):
+                            self.m.add_at_most_one(z, theirs[s, pl])
 
     def _capacity(self) -> None:
         """Un lieu accueille plus ou moins de classes selon le sport et l'heure (voir ``capacity.py``). Des classes
@@ -324,9 +350,11 @@ class _Fixed:
     # ------------------------------------------------------------ objectif et lecture
 
     def costs(self) -> list:
-        """Du plus grave au moins grave."""
-        return [sum(self.miss.values()), sum(self.again), sum(self.winter.values()), -sum(self.prio),
-                sum(self.repeats)]
+        """Du plus grave au moins grave. Un sport prioritaire obligatoire passe avant l'hiver : le plus tôt possible
+        dans l'année. S'il est seulement préféré, il faut d'abord qu'il soit fait."""
+        late, winter, prio = lateness(self.ws, self.x), sum(self.winter.values()), -sum(self.prio)
+        order = [late, winter, prio] if self.ws.settings.priority_required else [winter, prio, late]
+        return [sum(self.miss.values()), sum(self.again), *order, sum(self.repeats)]
 
     def extract(self, solver, index: int) -> Solution:
         plan: dict[str, dict[str, list[str]]] = {}
@@ -393,13 +421,24 @@ def _blocked(model: _Fixed, solver) -> list[Issue]:
     return out
 
 
-def _fits_without_priority(ws: Workspace) -> bool:
-    """Tout tiendrait-il si les sports prioritaires n'étaient pas obligatoires pour chaque classe ?"""
-    if not any(sp.priority for sp in ws.sports):
-        return False
-    model = _Fixed(ws.model_copy(update={"settings": ws.settings.model_copy(update={"priority_required": False})}))
+def _fits(ws: Workspace, **changes) -> bool:
+    """Tout tiendrait-il avec ces changements ?"""
+    model = _Fixed(ws.model_copy(update=changes))
     model.m.add(sum(model.miss.values()) == 0)
     return _solver(ws.settings.time_limit / 2).solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+
+
+def _culprit(ws: Workspace) -> list[Issue]:
+    """Le choix qui rend tout impossible, si un seul suffit : une barrette refusée, ou un sport obligatoire."""
+    solo = {s for x in ws.teachers for s in x.solo_sport_ids}
+    if solo and _fits(ws, teachers=[x.model_copy(update={"solo_sport_ids": []}) for x in ws.teachers]):
+        who = ", ".join(x.name for x in ws.teachers if x.solo_sport_ids)
+        return [issue("solo_overload", target_type="teacher", teachers=who,
+                      sports=", ".join(sp.name for sp in ws.sports if sp.id in solo))]
+    must = [sp.name for sp in ws.sports if sp.priority]
+    if must and ws.settings.priority_required and _fits(ws, settings=ws.settings.model_copy(update={"priority_required": False})):
+        return [issue("priority_overload", target_type="sport", sports=", ".join(must))]
+    return []
 
 
 def _solver(limit: float, seed: int = 0) -> cp_model.CpSolver:
@@ -437,14 +476,11 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         return SolveResult(status="infeasible", issues=issues + [issue("too_long", target_type="place")])
     blocked = _blocked(model, solver)
     if blocked:
-        if cfg.priority_required and _fits_without_priority(ws):
-            names = ", ".join(sp.name for sp in ws.sports if sp.priority)
-            blocked.insert(0, issue("priority_overload", target_type="sport", sports=names))
-        return SolveResult(status="infeasible", issues=blocked + issues)
+        return SolveResult(status="infeasible", issues=_culprit(ws) + blocked + issues)
     model.m.add(missing == 0)
 
     # poids : une règle ne cède jamais au profit d'une règle moins importante
-    weights = [10**9, 10**6, 10**3, 1]
+    weights = [10**12, 10**9, 10**6, 10**3, 1]
     solver = _improve(model, solver, sum(w * c for w, c in zip(weights, costs, strict=True)), cfg.time_limit)
     best = [solver.value(c) for c in costs]
     for cost, value in zip(costs, best, strict=True):
@@ -473,7 +509,7 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         else:
             gaps.pop(0)
 
-    broken = best[0] + best[1]
+    broken = sum(found[0].value(v) for v in [*model.again, *model.winter.values()])
     if broken:
         issues = issues + [issue("relaxed", severity="warning", count=broken)]
     return SolveResult(status="relaxed" if broken else "ok", solutions=solutions, totalFound=len(solutions),

@@ -52,6 +52,8 @@ FR: dict[str, str] = {
         "{count} professeur(s) ont cours en même temps."),
     "not_enough_teachers": ("{count} professeur(s) ne suffisent pas pour encadrer toutes les classes en même "
         "temps dans leurs lieux."),
+    "solo_overload": ("Trop de classes ont cours en même temps pour laisser une classe seule en {sports}, comme "
+                      "demandé pour {teachers} : tout tiendrait en barrette."),
     "priority_overload": ("Trop de classes ont cours en même temps pour que chacune fasse {sports} dans l'année : "
                           "tout tiendrait si ce n'était pas obligatoire."),
     "no_teacher": "Aucun professeur disponible pour « {level} » à « {place} » ({period}).",
@@ -115,6 +117,8 @@ EN: dict[str, str] = {
         "teacher(s) have a lesson at the same time."),
     "not_enough_teachers": ("{count} teacher(s) are not enough to supervise all the classes at the same time in "
         "their places."),
+    "solo_overload": ("Too many classes have lessons at the same time to leave a class alone for {sports}, as asked for {teachers}: everything "
+                      "would fit if paired."),
     "priority_overload": ("Too many classes have lessons at the same time for each of them to do {sports} in the "
                           "year: everything would fit if it were not mandatory."),
     "no_teacher": "No teacher available for “{level}” at “{place}” ({period}).",

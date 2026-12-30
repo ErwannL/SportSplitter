@@ -353,6 +353,7 @@ function ResultView() {
   const [seg, setSeg] = useState<Segment>("Q1");
   const [week, setWeek] = useState(0);
   const [menu, setMenu] = useState(false);
+  const [menuLeft, setMenuLeft] = useState(true);
   const [busy, setBusy] = useState(false);
   const sols = result!.solutions;
   const warnings = result!.issues.filter((i) => i.severity === "warning" && i.code !== "relaxed");
@@ -508,11 +509,19 @@ function ResultView() {
         </label>
 
         <div className="relative">
-          <Button variant="primary" onClick={() => setMenu((m) => !m)} disabled={busy}>
+          <Button
+            variant="primary"
+            onClick={(e) => {
+              // le bouton passe à gauche sur un petit écran : le menu s'ouvre du côté où il y a la place
+              setMenuLeft(window.innerWidth - e.currentTarget.getBoundingClientRect().left >= 280);
+              setMenu((m) => !m);
+            }}
+            disabled={busy}
+          >
             {busy ? <LogoLoader size={16} /> : <Download size={16} />} {t("result.download")}
           </Button>
           {menu && (
-            <div className="absolute right-0 z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
+            <div className={clsx("absolute z-20 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-1 shadow-xl", menuLeft ? "left-0" : "right-0")}>
               <MenuItem onClick={() => exportSols([sols[0]])} title={t("result.best")} sub={`${t("result.solution")} 1`} />
               <MenuItem onClick={() => exportSols([sol])} title={t("result.current")} sub={`${t("result.solution")} ${idx + 1}`} />
               <MenuItem onClick={() => exportSols(sols)} title={t("result.all")} sub={t("result.allSub", { count: sols.length })} />

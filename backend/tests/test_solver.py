@@ -329,3 +329,11 @@ def test_barrette_between_levels():
             if a.sport_id == "b":
                 spots[a.period, a.day, a.row] += 1
         assert spots and set(spots.values()) == {2}
+
+
+def test_priority_sport_comes_first_in_the_year():
+    tt = grid(days=2, minutes=[60, 60])
+    res = solve(workspace(tt, [level("L", ["a", "b", "c"], mode="trimestre")],
+                          [sport("a", ["gym"]), sport("b", ["gym"]), sport("c", ["gym"], priority=True)],
+                          [place("gym", slots(tt))]))
+    assert res.status == "ok" and all(sol.plan["L"]["T1"] == ["c"] for sol in res.solutions)

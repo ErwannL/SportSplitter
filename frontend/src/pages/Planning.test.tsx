@@ -34,6 +34,15 @@ const result = (over: Partial<SolveResult> = {}): SolveResult => ({
   ...over,
 });
 
+/** Ouvre le menu (en le refermant s'il l'est déjà), le bouton étant à ``left`` px du bord gauche. */
+const menuBox = (name: string, left: number) => {
+  const button = screen.getByText(name);
+  if (screen.queryByText("Toutes")) fireEvent.click(button);
+  button.getBoundingClientRect = () => ({ left }) as DOMRect;
+  fireEvent.click(button);
+  return screen.getByText("Toutes").closest(".absolute")!;
+};
+
 describe("PlanningPage : import", () => {
   it("glisser-déposer, choix de fichier, erreur puis succès", async () => {
     let fail = true;
@@ -221,7 +230,9 @@ describe("PlanningPage : résultats", () => {
     await u.click(screen.getByText("Celle affichée"));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(2));
     expect((click.mock.contexts[1] as HTMLAnchorElement).download).toBe("planning-2.xlsx");
-    await u.click(screen.getByText("Télécharger"));
+    // bouton collé au bord droit : le menu s'ouvre vers la gauche ; sinon vers la droite, jamais sous la barre
+    expect(menuBox("Télécharger", 40)).toHaveClass("left-0");
+    expect(menuBox("Télécharger", window.innerWidth - 150)).toHaveClass("right-0");
     await u.click(screen.getByText("Toutes"));
     await waitFor(() => expect(click).toHaveBeenCalledTimes(3));
     expect((click.mock.contexts[2] as HTMLAnchorElement).download).toBe("plannings.xlsx");

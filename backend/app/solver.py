@@ -35,7 +35,7 @@ from math import lcm
 from ortools.sat.python import cp_model
 
 from . import capacity
-from .fixed import solve_fixed
+from .fixed import lateness, solve_fixed
 from .messages import issue, render
 from .schemas import (
     MODE_PERIODS,
@@ -663,8 +663,11 @@ def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution],
     ws, m = model.ws, model.m
     limit = ws.settings.time_limit
     _hint(model, solver)
-    m.minimize(model.fill)
+    late = lateness(ws, model.x)  # les sports prioritaires d'abord dans l'année, puis le sens de remplissage
+    rows, days = len(ws.timetable.rows), len(ws.timetable.days)  # type: ignore[union-attr]
+    m.minimize(late * (len(model.sessions) * rows * (days + 1) + 1) + model.fill)
     solver = _run(m, limit / 2, gap=0.0 if len(ws.levels) <= 4 else 0.02) or solver  # sans mieux, on garde le premier planning
+    m.add(late <= int(solver.value(late)))
     solutions = [model.extract(solver, 0)]
     seen = {_key(solutions[0])}
     # autour du meilleur remplissage : chaque séance peut s'en écarter d'environ un jour

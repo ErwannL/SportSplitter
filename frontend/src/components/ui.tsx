@@ -360,6 +360,27 @@ export function AddPicker({
   );
 }
 
+/** Choix rapides à cocher : un clic ajoute, un autre enlève. */
+export function Pills({ label, options, value, onToggle }: { label: string; options: { id: string; name: string }[]; value: string[]; onToggle: (id: string) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1 px-1">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          aria-pressed={value.includes(o.id)}
+          onClick={() => onToggle(o.id)}
+          className={clsx(
+            "rounded-lg px-2 py-1 text-xs font-medium transition",
+            value.includes(o.id) ? "bg-indigo-600 text-on" : "bg-slate-100 text-slate-600 hover:text-slate-900",
+          )}
+        >
+          {o.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function AddColumn({ onAdd, label }: { onAdd: () => void; label: string }) {
   return (
     <button

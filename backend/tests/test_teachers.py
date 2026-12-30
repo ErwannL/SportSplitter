@@ -693,3 +693,29 @@ def test_barrette_between_levels():
         return {tuple(tuple(p for p, s in sol.plan[c].items() if s == ["s"]) for c in "xy") for sol in res.solutions}
     assert any(x != y for x, y in run(False))
     assert all(x == y and x for x, y in run(True))
+
+
+def test_teacher_can_refuse_barrette():
+    """« X » veut faire « s » seul avec sa classe : jamais avec « b », sans perdre le sport."""
+    def run(solo, places):
+        ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, places,
+                   [sport("s", ["gym"], barrette=True, priority=True), sport("t", ["salle"], priority=True)])
+        ws.teachers[0].solo_sport_ids = solo
+        return solve(ws)
+    places = [place("gym", FREE, capacity=2), place("salle", FREE, capacity=2)]
+    assert all(sol.plan["a"] == sol.plan["b"] for sol in run([], places).solutions)
+    res = run(["s"], places)
+    assert res.status == "ok" and all(sol.plan["a"] != sol.plan["b"] for sol in res.solutions)
+    # « s » n'est possible qu'au premier semestre : le refus rend tout impossible, et c'est dit
+    res = run(["s"], [place("gym", {x: ["Q1", "Q2"] for x in FREE}, capacity=2), places[1]])
+    assert res.status == "infeasible" and res.issues[0].code == "solo_overload"
+    assert res.issues[0].params == {"teachers": "X", "sports": "S"}
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_priority_sport_comes_first_in_the_year(required):
+    ws = small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE, capacity=2)],
+               [sport("t", ["gym"]), sport("s", ["gym"], priority=True), sport("u", ["gym"])], priorityRequired=required)
+    res = solve(ws)
+    assert res.status == "ok" and len(res.solutions) > 1
+    assert all(sol.plan[c]["S1"] == ["s"] for sol in res.solutions for c in "ab")

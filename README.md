@@ -39,7 +39,7 @@ Dans les deux cas, on peut **attribuer des lieux à un professeur** : il n'est a
    * **une activité différente par séance** (sinon, la même activité à toutes les séances de la semaine).
 
    Au collège, les règles habituelles sont déjà réglées : 6e par trimestre avec une activité par séance (6 dans l'année) ; 5e, 4e et 3e avec la même activité aux deux séances et 4 activités dans l'année. Avec les emplois du temps des profs, le rythme est remplacé par la liste des classes du niveau.
-3. **Sports** : *prioritaire* (toujours placé), *barrette* (les classes d'un même niveau y vont ensemble ; avec les horaires des profs, une classe seule à ses heures y va seule ; choix *même niveau* ou *tous niveaux*, une 4e avec une 3e), lieux possibles et **prof par jour** (la natation : prof A le lundi, prof B le mercredi ; un jour vide reste ouvert à tous).
+3. **Sports** : *prioritaire* (toujours placé, le plus tôt possible dans l'année), *barrette* (les classes d'un même niveau y vont ensemble ; avec les horaires des profs, une classe seule à ses heures y va seule ; choix *même niveau* ou *tous niveaux*, une 4e avec une 3e), lieux possibles et **prof par jour** (la natation : prof A le lundi, prof B le mercredi ; un jour vide reste ouvert à tous).
 4. **Lieux** : couleur, extérieur ou non, prof par jour, et deux choses à peindre sur la grille :
    * **Quand est-il libre ?** Chaque case dit en toutes lettres quand le lieu est libre (Année, T1, T2, S1…) ;
    * **Combien de classes ?** Le nombre de classes (pas d'élèves) accueillies en même temps, heure par heure : la piscine peut en prendre 2 le mardi matin et une seule le jeudi.
@@ -123,10 +123,10 @@ L'année est découpée en 4 segments : Sept–Nov (T1/S1/P1), Déc–Janv (T2/S
 | Séances placées sur des créneaux ouverts contigus de la bonne durée, même créneau toute l'année | stricte |
 | Séances d'un niveau dans une même semaine : sans chevauchement, sur des jours différents | réglable |
 | Un sport par période et par niveau (par classe avec les emplois du temps des profs), ou un par séance si le niveau le demande ; chaque sport au plus une fois | stricte, sauf s'il y a moins de sports que de périodes, ou si les lieux des autres sports sont pleins : la classe refait alors un sport, le moins souvent possible, et le planning le dit (réglable) |
-| Sport prioritaire toujours placé ; avec les horaires des profs, une classe dont le cours ne le permet pas est signalée ; une barrette impossible (une seule classe, ou lieu trop petit) est signalée et laissée de côté | stricte (réglable) |
+| Sport prioritaire toujours placé, le plus tôt possible dans l'année (avec les horaires des profs, avant même d'éviter l'hiver) ; avec les horaires des profs, une classe dont le cours ne le permet pas est signalée ; une barrette impossible (une seule classe, ou lieu trop petit) est signalée et laissée de côté | stricte (réglable) |
 | Lieu compatible avec le sport, disponible sur toute la période | stricte |
 | Nombre de classes en même temps dans un lieu, selon l'heure et le sport, pour chaque segment et chaque semaine réelle du cycle commun. Une classe prend une part du lieu : la moitié si son sport y tient à 2, tout s'il y est seul. Des classes réunies avec le même prof comptent pour une | stricte |
-| Barrette : au moins 2 classes (du niveau, ou de tout niveau si *tous niveaux*) ensemble, au même moment et dans le même lieu ; avec les horaires des profs, une classe sans partenaire à toutes ses heures est réunie dès que ça tombe bien | stricte |
+| Barrette : au moins 2 classes (du niveau, ou de tout niveau si *tous niveaux*) ensemble, au même moment et dans le même lieu ; avec les horaires des profs, une classe sans partenaire à toutes ses heures est réunie dès que ça tombe bien, et un prof peut refuser la barrette pour un sport (sa classe y va alors seule) | stricte |
 | Un professeur n'a jamais deux séances en même temps et ne va que dans ses lieux, s'il en a | stricte |
 | Le prof choisi pour un sport ou un lieu un jour donné l'encadre ce jour-là (ce choix passe avant les lieux attribués) | stricte |
 | Pas de lieu extérieur en hiver | réglable : souple (évité autant que possible, chaque écart est signalé), stricte ou ignorée |
