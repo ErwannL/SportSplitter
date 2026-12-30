@@ -13,6 +13,7 @@ from openpyxl.utils import get_column_letter
 from .grid import day_index, fmt_time, to_minutes
 from .messages import render
 from .schemas import MODE_PERIODS, PERIODS, SEGMENTS, Assignment, Cell, Entry, Solution, TimeRow, Timetable, Workspace
+from .year_sheet import write_year
 
 
 class TimetableError(ValueError):
@@ -172,13 +173,15 @@ LABELS = {
            "summary": "Récapitulatif", "solution": "Solution", "week": "Semaine", "trimestre": "Trimestre", "semestre": "Semestre",
            "cycles": "4 périodes", "who": "Qui est où", "period": "Période", "day": "Jour", "time": "Heure",
            "teacher": "Professeur", "class": "Classe", "sport": "Sport", "place": "Lieu", "nobody": "à désigner",
-           "session": "Séance",
+           "session": "Séance", "year": "Toute l'année", "outside": "dehors", "lines": "Lignes",
+           "ab": "x/y : semaine A / semaine B",
            "Q1": "Sept - Nov", "Q2": "Déc - Janv", "Q3": "Févr - Mars", "Q4": "Avr - Juin"},
     "en": {"hours": "Hours", "level": "Level", "mode": "Organisation", "broken": "Broken rules",
            "summary": "Summary", "solution": "Solution", "week": "Week", "trimestre": "Term", "semestre": "Semester",
            "cycles": "4 periods", "who": "Who is where", "period": "Period", "day": "Day", "time": "Time",
            "teacher": "Teacher", "class": "Class", "sport": "Sport", "place": "Place", "nobody": "to assign",
-           "session": "Session",
+           "session": "Session", "year": "Whole year", "outside": "outside", "lines": "Lines",
+           "ab": "x/y: week A / week B",
            "Q1": "Sep - Nov", "Q2": "Dec - Jan", "Q3": "Feb - Mar", "Q4": "Apr - Jun"},
 }
 
@@ -352,8 +355,12 @@ def export_solutions(ws: Workspace, sols: list[Solution], lang: str = "fr") -> b
     wb = Workbook()
     wb.remove(wb.active)
     n = len(ws.timetable.days)
+    # horaires fixés par les professeurs : toute l'année tient sur une page
+    whole = ws.preferences.scheduling == "fixed"
     if len(sols) == 1:
         sol = sols[0]
+        if whole:
+            write_year(wb.create_sheet(L["year"]), ws, sol, L, lang)
         s = wb.create_sheet(L["summary"])
         _write_summary(s, ws, sol, lang=lang)
         _widths(s, 3)
@@ -375,6 +382,9 @@ def export_solutions(ws: Workspace, sols: list[Solution], lang: str = "fr") -> b
     else:
         for sol in sols:
             sh = wb.create_sheet(f"{L['solution']} {sol.index + 1}")
+            if whole:
+                write_year(sh, ws, sol, L, lang, broken=True)
+                continue
             top = _write_summary(sh, ws, sol, lang=lang)
             for seg in SEGMENTS:
                 for week in range(sol.weeks):

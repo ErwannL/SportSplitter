@@ -7,10 +7,12 @@ import { LogoLoader } from "../components/Logo";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { textOn } from "../lib/colors";
+import { EVERYONE, type Filter } from "../lib/filter";
 import { periodKey, segmentKey, translateCode, translateFix } from "../lib/i18n";
 import { usePrefs, useT } from "../prefs";
 import { IssueItem } from "../components/IssueList";
 import { TimetableGrid } from "../components/TimetableGrid";
+import { YearTable } from "../components/YearTable";
 import { Button, IconButton, PageHeader, Segmented } from "../components/ui";
 import { ImportReport } from "../components/ImportReport";
 import { api } from "../lib/api";
@@ -292,13 +294,6 @@ interface SlotItem {
   time: string;
 }
 
-export interface Filter {
-  kind: "all" | "teacher" | "class" | "place";
-  id: string;
-}
-
-export const EVERYONE: Filter = { kind: "all", id: "" };
-
 /** Tous les cours d'un segment et d'une semaine du cycle commun : qui, quoi, où, quand (triés par jour et heure). */
 export function slotItems(ws: Workspace, sol: Solution, seg: Segment, week: number, filter = EVERYONE): (SlotItem & { span: number })[] {
   const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
@@ -363,6 +358,9 @@ function ResultView() {
   const listed = slotItems(ws, sol, seg, week % sol.weeks, filter);
   const winter = new Set(ws.settings.winterSegments);
   const fixed = ws.preferences.scheduling === "fixed";
+  // horaires fixés par les profs : toute l'année d'un coup, ou période par période
+  const [view, setView] = useState<"year" | "period">("year");
+  const year = fixed && view === "year";
   // une ligne par classe nommée, sinon une par niveau
   const levelOf = new Map(ws.levels.map((l) => [l.id, l]));
   const named = ws.classes.some((c) => sol.plan[c.id]);
@@ -450,7 +448,20 @@ function ResultView() {
           </IconButton>
         </div>
 
-        <div className="flex rounded-xl bg-slate-100 p-1">
+        {fixed && (
+          <div className="w-64">
+            <Segmented
+              value={view}
+              onChange={setView}
+              options={[
+                { value: "year", label: t("result.year") },
+                { value: "period", label: t("result.byPeriod") },
+              ]}
+            />
+          </div>
+        )}
+
+        {!year && <div className="flex rounded-xl bg-slate-100 p-1">
           {SEGMENTS.map((s) => (
             <button
               key={s}
@@ -467,9 +478,9 @@ function ResultView() {
               <span className="text-[10px] uppercase tracking-wider opacity-70">{SEGMENT_HINT[s]}</span>
             </button>
           ))}
-        </div>
+        </div>}
 
-        {sol.weeks > 1 && (
+        {!year && sol.weeks > 1 && (
           <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1" title={t("result.weeksHint", { n: sol.weeks })}>
             {Array.from({ length: sol.weeks }, (_, w) => (
               <button
@@ -531,7 +542,13 @@ function ResultView() {
       </div>
 
       {exportError && <ErrorBox text={t("error.export")} />}
-      <TimetableGrid
+      {year && (
+        <>
+          <YearTable sol={sol} filter={filter} />
+          <p className="mt-2 px-1 text-xs text-slate-500">{t("result.yearHint")}</p>
+        </>
+      )}
+      {!year && <TimetableGrid
         timetable={ws.timetable!}
         renderCell={(_, id) => {
           const items = contents.get(id) ?? [];
@@ -561,14 +578,14 @@ function ResultView() {
             </div>
           );
         }}
-      />
+      />}
 
       {!ws.teachers.length && (
         <p className="mt-4 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-800">
           {t("result.addTeachers")} <Link to="/profs" className="font-semibold underline">{t("nav.teachers")}</Link>
         </p>
       )}
-      {ws.teachers.length > 0 && (
+      {!year && ws.teachers.length > 0 && (
         <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <h2 className="px-4 py-3 font-semibold">{t("result.who")} · {t(segmentKey(seg))}</h2>
           <div className="max-h-[32rem] overflow-auto">

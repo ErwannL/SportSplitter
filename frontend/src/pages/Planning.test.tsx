@@ -385,6 +385,12 @@ describe("PlanningPage : emplois du temps des profs", () => {
     useStore.setState({ result: result({ solutions: [fixedSolution()] }) });
     renderAt(<PlanningPage />);
     const u = userEvent.setup();
+    // d'abord toute l'année d'un coup, puis période par période
+    const year = screen.getByRole("table", { name: "Toute l'année" });
+    expect(within(year).getByTitle("6eA · Foot · Stade")).toHaveTextContent("Foot");
+    expect(within(year).getAllByText("8h – 9h")).toHaveLength(2); // Bob finit avant Ada, lundi et mardi
+    await u.click(screen.getByText("Par période"));
+    expect(screen.queryByRole("table", { name: "Toute l'année" })).toBeNull();
     const lines = () => within(screen.getByRole("table", { name: "Qui est où" })).getAllByRole("row").slice(1).map((r) => r.textContent);
     expect(lines()).toEqual(["Lundi8h – 10hAda6eAFootStade", "Lundi8h – 9hBob6eBFootStade", "Mardi8h – 9h?6eFootStade"]);
     const select = screen.getByLabelText("Afficher");

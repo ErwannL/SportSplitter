@@ -14,9 +14,22 @@ from app.debug import summary
 from app.excel_io import export_solutions, parse_timetable, sheet_name, teacher_template
 from app.fixed import courses
 from app.grid import day_index, day_key, lesson_rows
-from app.schemas import PERIODS, Lesson, Level, SchoolClass, Settings, Teacher, Workspace
+from app.schemas import (
+    PERIODS,
+    Assignment,
+    Lesson,
+    Level,
+    Placement,
+    SchoolClass,
+    Settings,
+    Solution,
+    Teacher,
+    Violation,
+    Workspace,
+)
 from app.solver import solve
 from app.validation import validate
+from app.year_sheet import year_table
 
 from .factories import ALL, classes, grid, level, place, slots, sport, workspace
 
@@ -546,7 +559,7 @@ def test_export_says_who_is_where():
                [sport("s", ["gym"]), sport("t", ["gym"])])
     sol = solve(ws).solutions[0]
     wb = load_workbook(io.BytesIO(export_solutions(ws, [sol])))
-    assert wb.sheetnames[:2] == ["Récapitulatif", "Qui est où"] and wb.sheetnames[-2:] == ["M Mme  X", "Prof"]
+    assert wb.sheetnames[:3] == ["Toute l'année", "Récapitulatif", "Qui est où"] and wb.sheetnames[-2:] == ["M Mme  X", "Prof"]
     rows = list(wb["Qui est où"].iter_rows(values_only=True))
     assert rows[0] == ("Période", "Jour", "Heure", "Professeur", "Classe", "Sport", "Lieu")
     assert rows[1][:5] == ("Sept - Nov", "J0", "8h00 - 9h00", "M/Mme [X]", "a") and rows[1][6] == "Gym"
@@ -719,3 +732,69 @@ def test_priority_sport_comes_first_in_the_year(required):
     res = solve(ws)
     assert res.status == "ok" and len(res.solutions) > 1
     assert all(sol.plan[c]["S1"] == ["s"] for sol in res.solutions for c in "ab")
+
+
+# ------------------------------------------------------------------ toute l'année sur une page
+
+
+def _year_ws():
+    """Deux profs, des 6e au trimestre et des 5e en 4 périodes, un lieu blanc dedans et un lieu foncé dehors."""
+    ws = small({"Ada": [], "Bob": [], "Zoé": []}, {"a": "6e", "b": "6e", "c": "5e", "d": "5e"},
+               [place("gym", ALL, color="#fff"), place("stade", ALL, outdoor=True, color="#102030")],
+               [sport("s", ["gym"]), sport("t", ["stade"])],
+               lv=[level("6e", ["s", "t"], mode="trimestre"), level("5e", ["s", "t"], mode="cycles"), level("4e", [], mode="semestre")],
+               tt=grid(days=2, minutes=[60, 60, 60, 60]))
+    return ws
+
+
+def _put(cls, period, sport_id, teacher, week=0, day=0, row=0, span=1):
+    return Assignment(slot_id=f"{day}-{row}", class_id=cls, level_id="6e" if cls in "ab" else "5e", session=0, period=period, week=week,
+                      day=day, row=row, span=span, minutes=60, sport_id=sport_id,
+                      placements=[Placement(place_id="gym" if sport_id == "s" else "stade", teacher_ids=[teacher])])
+
+
+def test_year_on_one_page():
+    ws = _year_ws()
+    sol = Solution(index=0, plan={}, weeks=2, violations=[Violation(rule="custom", message="hors règle")], assignments=[
+        # semaine A : deux classes en salle ; semaine B : une seule, dehors
+        _put("a", "T1", "s", "Ada"), _put("b", "T1", "s", "Ada"), _put("a", "T1", "t", "Ada", week=1),
+        _put("d", "P1", "t", "Bob", week=1),  # semaine B seulement
+        _put("c", "P1", "s", "Ada", day=1), _put("c", "P1", "s", "Ada", day=1, week=1),  # toutes les semaines
+        _put("d", "P4", "t", "Bob", row=2, span=2), _put("c", "P1", "s", "Ada", row=2)])  # Ada finit avant Bob
+    lanes, blocks = year_table(ws, sol)
+    assert lanes == [2, 1] and [start for start, _ in blocks] == [0, 2]
+    for lang, title in (("fr", "Toute l'année"), ("en", "Whole year")):
+        assert load_workbook(io.BytesIO(export_solutions(ws, [sol], lang))).sheetnames[0] == title
+    sheet = load_workbook(io.BytesIO(export_solutions(ws, [sol])))["Toute l'année"]
+    rows = [[c.value for c in row] for row in sheet.iter_rows(max_col=4)]
+    assert rows[0] == ["Heures", "J0", None, "J1"] and rows[1][1:] == ["Ada", "Bob", "Ada"]
+    assert rows[2][1:] == ["a + b/a", "/d", "c"] and rows[3][1:] == ["S/\nT", "/T", "S"]
+    assert rows[8][1].startswith("c/\n(") and rows[8][2] == "d/"  # l'heure de fin est écrite quand elle diffère
+    assert rows[9][1:3] == ["S/", None] and rows[12][1:3] == [None, "T/"]  # 1re et 4e période
+    assert sheet["B4"].fill.fill_type == "linear"  # deux lieux : deux couleurs
+    assert sheet["D4"].fill.fgColor.rgb.endswith("FFFFFF") and sheet["D4"].font.color.rgb.endswith("000000")
+    assert sheet["C4"].fill.fgColor.rgb.endswith("102030") and sheet["C4"].font.color.rgb.endswith("FFFFFF")
+    assert sheet.page_setup.orientation == "landscape" and sheet.sheet_properties.pageSetUpPr.fitToPage
+    legend = {str(c.value) for row in sheet.iter_rows(min_row=14) for c in row if c.value}
+    assert {"Gym", "Stade (dehors)", "Lignes 6e", "Lignes 5e", "x/y : semaine A / semaine B", "2 = T2 : Déc - Mars", "4 = P4 : Avr - Juin"} <= legend
+
+
+def test_year_with_several_solutions_shows_broken_rules():
+    ws = _year_ws()
+    known = {"level": "6e", "place": "Stade", "period": "T2"}
+    broken = [Violation(rule="custom", message="hors règle"), Violation(rule="winter_outdoor", message="m", params=known)]
+    one = Solution(index=0, plan={}, violations=broken, assignments=[_put("a", "T1", "s", "Ada", day=1)])  # rien le premier jour
+    wb = load_workbook(io.BytesIO(export_solutions(ws, [one, one.model_copy(update={"index": 1, "violations": []})])))
+    assert wb.sheetnames == ["Solution 1", "Solution 2"] and wb["Solution 1"]["B1"].value == "J1"
+    first, second = ([c.value for c in wb[n]["A"] if c.value] for n in wb.sheetnames)
+    assert "hors règle" in first and len(first) == len(second) + 3
+
+
+def test_year_keeps_each_teacher_in_the_same_column():
+    ws = _year_ws()
+    sol = Solution(index=0, plan={}, violations=[], assignments=[
+        _put("a", "T1", "s", "Ada"), _put("d", "P1", "t", "Bob", row=1), _put("a", "T1", "s", "Ada", row=2), _put("d", "P1", "t", "Bob", row=2)])
+    lanes, blocks = year_table(ws, sol)
+    assert lanes == [2, 0]
+    # les deux avaient la première colonne : la première de la liste la garde
+    assert [{lane: t for (_, lane), (t, _) in cells.items()} for _, cells in blocks] == [{0: "Ada"}, {0: "Bob"}, {0: "Ada", 1: "Bob"}]

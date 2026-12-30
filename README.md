@@ -48,7 +48,7 @@ Dans les deux cas, on peut **attribuer des lieux à un professeur** : il n'est a
 5. **Profs** : lieux attribués (aussi depuis la page Lieux), et cours de chacun, modifiables à la souris (une classe, ou plusieurs ensemble, toutes les semaines ou une sur deux).
 6. Le bouton **Générer** se débloque quand tout est configuré.
 7. L'algorithme place les séances (sauf si les horaires viennent des profs), choisit le sport de chaque période et le lieu de chaque séance. Il rend le meilleur planning puis des variantes vraiment différentes (30 au maximum). Si aucune n'existe, il propose les meilleurs compromis et indique la règle non respectée. Vous pouvez parcourir les solutions, semaine par semaine du cycle, puis télécharger la meilleure, celle affichée ou toutes (Excel).
-8. Le résultat se filtre par professeur, classe ou lieu ; le tableau **Qui est où** donne jour, heure, professeur, classe, sport et lieu. L'Excel contient aussi une feuille « Qui est où » et une feuille par professeur.
+8. Le résultat se filtre par professeur, classe ou lieu ; le tableau **Qui est où** donne jour, heure, professeur, classe, sport et lieu. L'Excel contient aussi une feuille « Qui est où » et une feuille par professeur. Quand les horaires viennent des profs, **Toute l'année** (à l'écran et en première feuille de l'Excel, une page A4 à imprimer) montre tout d'un coup : une colonne par prof, un bloc par heure, une ligne par période, la couleur du lieu, « 4eF/4eD » pour semaine A / semaine B.
 
 ## Interface
 

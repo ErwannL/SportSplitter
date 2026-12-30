@@ -110,6 +110,9 @@ const fr = {
   "result.level": "Niveau",
   "result.period": "Période {n}",
   "result.places": "Lieux",
+  "result.year": "Toute l'année",
+  "result.byPeriod": "Par période",
+  "result.yearHint": "Une ligne par période, de septembre à juin. La couleur est celle du lieu. 4eF/4eD : semaine A / semaine B.",
   "result.outdoor": "dehors",
 
   // classes
@@ -583,6 +586,9 @@ const en: Record<Key, string> = {
   "result.level": "Level",
   "result.period": "Period {n}",
   "result.places": "Places",
+  "result.year": "Whole year",
+  "result.byPeriod": "By period",
+  "result.yearHint": "One line per period, from September to June. The colour is the place. 4eF/4eD: week A / week B.",
   "result.outdoor": "outside",
 
   "classes.title": "Classes",
