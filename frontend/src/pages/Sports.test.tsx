@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { useStore } from "../store";
@@ -43,5 +43,18 @@ describe("SportsPage", () => {
     expect(ws().sports[0].name).toBe("Futsal");
     await u.click(hand.getByLabelText("Supprimer"));
     expect(ws().sports).toHaveLength(2);
+  });
+  it("barrette : dit ce que ça impose, et si aucun lieu n'est assez grand", async () => {
+    const w = readyWs();
+    w.sports[0].barrette = true;
+    w.places[0].capacity = 1;
+    setWs(w);
+    renderAt(<SportsPage />, "/sports");
+    expect(screen.getByText(/n'est placé que si 2 classes/)).toBeInTheDocument();
+    expect(screen.getByText(/ne sera jamais placé/)).toBeInTheDocument();
+    act(() => useStore.getState().updatePlace("p1", { capacity: 2 }));
+    expect(screen.queryByText(/ne sera jamais placé/)).toBeNull();
+    await userEvent.click(screen.getByText("Barrette"));
+    expect(screen.queryByText(/n'est placé que si/)).toBeNull();
   });
 });

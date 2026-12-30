@@ -364,10 +364,24 @@ def test_barrette_needs_two_classes_in_the_same_place():
     # seule sur son créneau : la barrette est ignorée et signalée
     ws.teachers[1].lessons = [at("b", day="J1")]
     res = solve(ws)
-    assert "sport_unusable" in codes(res) and res.solutions[0].plan["a"] == {"S1": ["t"], "S2": ["t"]}
-    # lieu trop petit pour réunir deux classes
-    ws.places[0].capacity = 1
+    assert "barrette_alone" in codes(res) and res.solutions[0].plan["a"] == {"S1": ["t"], "S2": ["t"]}
+    # assez de monde et de place, mais le lieu n'est jamais libre à leurs heures
+    ws.teachers[1].lessons = [at("b")]
+    ws.places[0].availability = {"1-0": list(ALL)}
     assert "sport_unusable" in codes(solve(ws))
+    # lieu trop petit pour réunir deux classes : c'est cette raison qui est donnée
+    ws.places[0].capacity = 1
+    res = solve(ws)
+    assert "barrette_capacity" in codes(res) and "sport_unusable" not in codes(res)
+
+
+def test_barrette_partner_must_be_able_to_do_the_sport_too():
+    """« b » a cours avec « a », mais son autre cours est sans partenaire : ni l'une ni l'autre ne peut le faire."""
+    sports = [sport("s", ["gym"], barrette=True), sport("t", ["salle", "cour"])]
+    ws = small({"X": [at("a")], "Y": [at("b"), at("b", day="J1")]}, {"a": "6e", "b": "6e"},
+               [place("gym", FREE, capacity=2), place("salle", FREE), place("cour", FREE)], sports)
+    alone = [i for i in solve(ws).issues if i.code == "barrette_alone"]
+    assert [i.params["classes"] for i in alone] == ["a, b"]
 
 
 def test_same_level_in_one_place():

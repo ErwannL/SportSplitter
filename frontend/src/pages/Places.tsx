@@ -250,6 +250,7 @@ export function PlacesPage() {
                   <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
                     <Checkbox label={t("places.outdoor")} hint={t("places.outdoorHint")} checked={pl.outdoor} onChange={(outdoor) => s.updatePlace(pl.id, { outdoor })} />
                   </div>
+                  {pl.outdoor && <p className="px-1 text-xs text-slate-500">{t("places.outdoorOn")}</p>}
                   <SectionLabel>{t("places.capacity")}</SectionLabel>
                   <div className="-mx-1 divide-y divide-slate-100 rounded-xl border border-slate-100">
                     <div className="flex items-center justify-between px-3 py-1">

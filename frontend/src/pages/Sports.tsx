@@ -8,6 +8,7 @@ import { otherNames } from "../lib/text";
 import { useT } from "../prefs";
 import { freeName, useStore } from "../store";
 import { AddColumn, AddPicker, Board, Button, Checkbox, Chip, Column, EmptyState, PageHeader, SectionLabel } from "../components/ui";
+import type { Sport } from "../types";
 
 export function SportsPage() {
   const t = useT();
@@ -15,6 +16,9 @@ export function SportsPage() {
   const { ws } = s;
   const nav = useNavigate();
   const [fresh, setFresh] = useState("");
+  /** nombre de classes réunies par une barrette, et sports dont aucun lieu n'est assez grand pour ça */
+  const pair = ws.settings.barretteMinGroups;
+  const tooSmall = (sp: Sport) => sp.placeIds.length > 0 && ws.places.every((p) => !sp.placeIds.includes(p.id) || sportLimit(p, sp.id) < pair);
   const add = () => setFresh(s.addSport(freeName((n) => t("sports.defaultName", { n }), ws.sports.map((x) => x.name))));
 
   return (
@@ -57,6 +61,12 @@ export function SportsPage() {
                   <Checkbox label={t("sports.priority")} hint={t("sports.priorityHint")} checked={sp.priority} onChange={(priority) => s.updateSport(sp.id, { priority })} />
                   <Checkbox label={t("sports.barrette")} hint={t("sports.barretteHint")} checked={sp.barrette} onChange={(barrette) => s.updateSport(sp.id, { barrette })} />
                 </div>
+                {sp.barrette && (
+                  <p className="px-1 text-xs text-slate-500">
+                    {t("sports.barretteOn", { count: pair })}
+                    {tooSmall(sp) && <span role="alert" className="mt-1 block font-semibold text-amber-800">{t("sports.barretteRoom", { count: pair })}</span>}
+                  </p>
+                )}
                 <SectionLabel>{t("sports.places")}</SectionLabel>
                 <div className="flex flex-col gap-2">
                   {sp.placeIds.map((id) => {

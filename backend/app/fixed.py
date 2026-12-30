@@ -117,13 +117,14 @@ class _Fixed:
         by_class: dict[str, list[tuple[int, Course]]] = {}
         for qi, q in enumerate(self.courses):
             by_class.setdefault(q.cls.id, []).append((qi, q))
-        ignored: dict[tuple[str, str], list[str]] = {}
+        self.paired = {s.id: self._pairs(s.id, by_class) for s in ws.sports if s.barrette}
+        ignored: dict[tuple[str, str, str], list[str]] = {}
         for mine in by_class.values():
             self._class(mine, winter, ignored)
-        for (lid, sid), names in ignored.items():
+        for (lid, sid, why), names in ignored.items():
             level = next(lv.name for lv in ws.levels if lv.id == lid)
-            self.issues.append(issue("sport_unusable", severity="warning", target=sid, target_type="sport",
-                                     sport=self.sports[sid].name, level=level, classes=", ".join(names)))
+            self.issues.append(issue(why, severity="warning", target=sid, target_type="sport", level=level,
+                                     sport=self.sports[sid].name, classes=", ".join(names), count=cfg.barrette_min_groups))
         self._together()
         self._capacity()
 
@@ -151,6 +152,34 @@ class _Fixed:
                 if o.level.id == q.level.id and o.cls.id != q.cls.id and o.teacher.id != q.teacher.id
                 and o.day == q.day and set(q.rows) <= set(o.rows) and set(q.weeks) <= set(o.weeks)]
 
+    def _paired(self, qi: int, sid: str, among: set[str]) -> bool:
+        """Assez d'autres classes, parmi ``among``, pour faire ce sport en barrette pendant ce cours ?"""
+        others = {self.courses[i].cls.id for i in self._partners(self.courses[qi])}
+        return len(others & among) >= self.ws.settings.barrette_min_groups - 1
+
+    def _pairs(self, sid: str, by_class: dict) -> set[str]:
+        """Classes qui peuvent faire ce sport en barrette : à tous les cours concernés, une autre classe du niveau,
+        qui le peut elle aussi, a cours au même moment."""
+        left = {cid for cid, mine in by_class.items() if sid in mine[0][1].level.sport_ids}
+        while True:
+            kept = {cid for cid in left
+                    if any(all(self._paired(qi, sid, left) for qi, q in by_class[cid] if q.act == k)
+                           for k in {q.act for _, q in by_class[cid]})}
+            if kept == left:
+                return kept
+            left = kept
+
+    def _why(self, sid: str, cid: str) -> str:
+        """Raison pour laquelle une classe ne peut jamais faire ce sport."""
+        sp = self.sports[sid]
+        if not sp.barrette:
+            return "sport_unusable"
+        room = max((capacity.limit(p, sid, c.slot_id) for p in self.ws.places if p.id in sp.place_ids
+                    for c in self.ws.timetable.cells), default=0)  # type: ignore[union-attr]
+        if room < self.ws.settings.barrette_min_groups:
+            return "barrette_capacity"
+        return "sport_unusable" if cid in self.paired[sid] else "barrette_alone"
+
     def _class(self, mine: list[tuple[int, Course]], winter: set[str], ignored: dict) -> None:
         m, cfg = self.m, self.ws.settings
         cls, lv = mine[0][1].cls, mine[0][1].level
@@ -162,7 +191,7 @@ class _Fixed:
         def fits(s: str) -> bool:
             """Le sport tient-il pour tous les cours d'au moins une activité d'au moins une période ?"""
             def ok(qi: int, q: Course, p: str) -> bool:
-                pair = not self.sports[s].barrette or len(self._partners(q)) >= cfg.barrette_min_groups - 1
+                pair = not self.sports[s].barrette or self._paired(qi, s, self.paired[s])
                 return pair and bool(options[qi, p, s])
             return any(all(ok(qi, q, p) for qi, q in mine if q.act == k) for p in periods for k in acts)
 
@@ -170,7 +199,7 @@ class _Fixed:
         sports = [s for s in known if fits(s)]
         for s in known:
             if s not in sports:
-                ignored.setdefault((lv.id, s), []).append(cls.name)
+                ignored.setdefault((lv.id, s, self._why(s, cls.id)), []).append(cls.name)
         needed = len(periods) * len(acts)
         if not sports:
             self.issues.append(issue("class_no_sport", target=cls.id, target_type="level", level=cls.name))
