@@ -49,18 +49,23 @@ describe("PlacesPage", () => {
 
     const gym = within(document.getElementById("col-p2")!);
     // une couleur proche d'une autre reste permise : simple alerte, qui propose de changer l'autre
-    await u.click(gym.getByLabelText("#10b981"));
-    expect(place("p2").color).toBe("#10b981");
-    expect(gym.getByLabelText("#10b981")).toHaveAttribute("title", "Proche de la couleur de « Stade »");
+    fireEvent.change(gym.getByLabelText("Couleur personnalisée"), { target: { value: "#00c814" } });
+    fireEvent.change(within(document.getElementById("col-p1")!).getByLabelText("Couleur personnalisée"), { target: { value: "#00c815" } });
+    expect(gym.getByLabelText("#00c814")).toHaveAttribute("title", "Proche de la couleur de « Stade »");
     await u.click(gym.getByText("Changer la couleur de « Stade »"));
-    expect(place("p2").color).toBe("#10b981");
+    expect(place("p2").color).toBe("#00c814");
     expect(screen.queryByText(/Couleur proche de/)).toBeNull();
-    await u.click(gym.getByLabelText("#6366f1"));
-    expect(place("p2").color).toBe("#6366f1");
+    await u.click(gym.getByLabelText("#0033ff"));
+    expect(place("p2").color).toBe("#0033ff");
     fireEvent.change(gym.getByLabelText("Couleur personnalisée"), { target: { value: "#123456" } });
     expect(place("p2").color).toBe("#123456");
     await u.click(gym.getByLabelText("Couleur automatique"));
     expect(place("p2").color).not.toBe("#123456");
+    // d'un clic, toutes les couleurs ternes deviennent franches
+    fireEvent.change(gym.getByLabelText("Couleur personnalisée"), { target: { value: "#cc4455" } });
+    await u.click(screen.getByText("Couleurs vives pour tous les lieux"));
+    expect(place("p2").color).toBe("#e6001f");
+    expect(screen.queryByText("Couleurs vives pour tous les lieux")).toBeNull();
 
     expect(gym.getByLabelText("Moins")).toBeDisabled();
     expect(place("p2").capacity).toBe(1);

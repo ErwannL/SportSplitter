@@ -2,16 +2,18 @@ import clsx from "clsx";
 import { Fragment } from "react";
 import { textOn } from "../lib/colors";
 import type { Filter } from "../lib/filter";
+import { segmentKey } from "../lib/i18n";
 import { byWeek, yearTable, type YearCourse } from "../lib/year";
 import { useT } from "../prefs";
 import { useStore } from "../store";
-import type { Solution } from "../types";
+import type { Segment, Solution } from "../types";
 
-/** Toute l'année sur un seul tableau : une colonne par prof, une ligne par période, la couleur du lieu. */
-export function YearTable({ sol, filter }: { sol: Solution; filter: Filter }) {
+/** Toute l'année sur un seul tableau : une colonne par prof, une ligne par période, la couleur du lieu.
+    Avec `seg`, une seule période : il y a la place d'écrire aussi le lieu. */
+export function YearTable({ sol, filter, seg }: { sol: Solution; filter: Filter; seg?: Segment }) {
   const t = useT();
   const { ws } = useStore();
-  const { lanes, blocks } = yearTable(ws, sol, filter);
+  const { lanes, blocks } = yearTable(ws, sol, filter, seg);
   const { days, rows } = ws.timetable!;
   const weeks = Array.from({ length: sol.weeks }, (_, w) => w);
   const columns = lanes.flatMap((n, day) => Array.from({ length: n }, (_, k) => ({ key: `${day}-${k}`, first: k === 0 })));
@@ -19,7 +21,7 @@ export function YearTable({ sol, filter }: { sol: Solution; filter: Filter }) {
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-      <table className="w-full border-collapse text-center text-xs" aria-label={t("result.year")}>
+      <table className="w-full border-collapse text-center text-xs" aria-label={t(seg ? segmentKey(seg) : "result.year")}>
         <thead>
           <tr>
             <th scope="col" className="sticky left-0 z-10 bg-white px-2 py-2 text-slate-500">{t("result.time")}</th>
@@ -52,8 +54,8 @@ export function YearTable({ sol, filter }: { sol: Solution; filter: Filter }) {
             {Array.from({ length: b.count }, (_, i) => (
               <tr key={i}>
                 {columns.map(({ key, first }) => (
-                  <td key={key} className={clsx("h-8 min-w-20 border-t border-t-slate-200 p-0.5", edge(first))}>
-                    {b.cells.has(key) && <Line course={b.cells.get(key)!} index={i} weeks={weeks} />}
+                  <td key={key} className={clsx("h-8 border-t border-t-slate-200 p-0.5", seg ? "min-w-28" : "min-w-24", edge(first))}>
+                    {b.cells.has(key) && <Line course={b.cells.get(key)!} index={i} weeks={weeks} detail={!!seg} />}
                   </td>
                 ))}
               </tr>
@@ -66,7 +68,7 @@ export function YearTable({ sol, filter }: { sol: Solution; filter: Filter }) {
 }
 
 /** Une période : le sport sur la couleur du lieu ; deux moitiés si la semaine A et la semaine B diffèrent. */
-function Line({ course, index, weeks }: { course: YearCourse; index: number; weeks: number[] }) {
+function Line({ course, index, weeks, detail }: { course: YearCourse; index: number; weeks: number[]; detail: boolean }) {
   const lines = weeks.map((w) => course.lines[w]?.[index]);
   const same = new Set(lines.map((x) => x && `${x.sport}|${x.place.id}`)).size === 1;
   return (
@@ -74,11 +76,12 @@ function Line({ course, index, weeks }: { course: YearCourse; index: number; wee
       {(same ? lines.slice(0, 1) : lines).map((x, w) => x && (
         <div
           key={w}
-          className="flex min-h-7 items-center justify-center gap-1 px-1 text-[11px] font-semibold leading-tight first:rounded-t last:rounded-b"
+          className="flex min-h-7 flex-col items-center justify-center px-1 py-0.5 text-[11px] font-semibold leading-tight first:rounded-t last:rounded-b"
           style={{ background: x.place.color, color: textOn(x.place.color) }}
           title={[course.classes[w].join(" + "), x.sport, x.place.name].join(" · ")}
         >
-          {!same && <span className="opacity-80">{"AB"[w]}</span>} {x.sport}
+          <span>{!same && <span className="opacity-80">{"AB"[w]} </span>}{x.sport}</span>
+          {detail && <span className="font-medium">{x.place.name}</span>}
         </div>
       ))}
     </Fragment>

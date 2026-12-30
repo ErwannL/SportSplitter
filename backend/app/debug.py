@@ -54,7 +54,8 @@ def summary(ws: Workspace) -> str:
             out.append(f"      classes : {', '.join(members)}")
     out.append(f"\nSPORTS ({len(ws.sports)})")
     for sp in ws.sports:
-        flags = [f for f, on in (("prioritaire", sp.priority), ("barrette", sp.barrette), ("entre niveaux", sp.barrette_mixed)) if on]
+        flags = [f for f, on in (("prioritaire", sp.priority), ("barrette", sp.barrette), ("entre niveaux", sp.barrette_mixed),
+                                 ("dehors en hiver", sp.winter_ok)) if on]
         places = ", ".join(pnames.get(p, f"<lieu supprimé {p}>") for p in sp.place_ids) or "aucun"
         out.append(f"  - {sp.name} [{sp.id}] {' '.join(flags)} : lieux {places}")
     out.append(f"\nLIEUX ({len(ws.places)})")

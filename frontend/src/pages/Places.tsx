@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { AlertTriangle, CalendarX2, Eraser, MapPin, PaintBucket, Snowflake, Wand2 } from "lucide-react";
+import { AlertTriangle, CalendarX2, Eraser, MapPin, PaintBucket, Palette, Snowflake, Wand2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DayTeachers } from "../components/DayTeachers";
@@ -7,7 +7,7 @@ import { Stepper } from "../components/RhythmEditor";
 import { TimetableGrid } from "../components/TimetableGrid";
 import { AddColumn, AddPicker, Board, Button, Chip, Column, EmptyState, IconButton, PageHeader, SectionLabel, Segmented, StickyBar } from "../components/ui";
 import { capacityAt, MANY_CLASSES, mostClasses, sportLimit, withCapacityAt, withSportLimit } from "../lib/capacity";
-import { closest, placeColor, SWATCHES, textOn } from "../lib/colors";
+import { closest, placeColor, SWATCHES, textOn, vividColors } from "../lib/colors";
 import { periodKey, segmentKey, type Key } from "../lib/i18n";
 import { applyBrush, brushCovered, BRUSH_GROUPS, PERIODS, removeBrush, SEGMENTS, segmentsName, type Brush } from "../lib/periods";
 import { slotId } from "../lib/readiness";
@@ -59,6 +59,9 @@ export function PlacesPage() {
   };
 
   const winter = new Set(ws.settings.winterSegments);
+  /** des couleurs ternes, à remplacer d'un clic par des franches */
+  const vivid = vividColors(ws.places);
+  const dull = ws.places.some((p, i) => vivid[i].color !== p.color);
   const [fresh, setFresh] = useState("");
   const add = () => setFresh(s.addPlace(freeName((n) => t("places.defaultName", { n }), ws.places.map((p) => p.name))));
   /** « Déc – Mars » : du premier au dernier mois du pinceau. */
@@ -83,7 +86,12 @@ export function PlacesPage() {
 
   return (
     <>
-      <PageHeader step={4} title={t("places.title")} subtitle={t("places.subtitle")} />
+      <PageHeader
+        step={4}
+        title={t("places.title")}
+        subtitle={t("places.subtitle")}
+        actions={dull && <Button onClick={s.vividPlaces}><Palette size={16} /> {t("places.vivid")}</Button>}
+      />
       <TabIssues types={["place"]} />
       {ws.places.length === 0 ? (
         <EmptyState

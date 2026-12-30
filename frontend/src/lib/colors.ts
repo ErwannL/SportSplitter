@@ -59,7 +59,7 @@ export function luminance(hex: string): number {
 
 /** Texte lisible (sombre ou blanc) sur une couleur de fond. */
 export function textOn(hex: string): string {
-  return luminance(hex) > 0.4 ? "#0f172a" : "#ffffff";
+  return luminance(hex) > 0.25 ? "#0f172a" : "#ffffff";
 }
 
 export const TOO_CLOSE = 110;
@@ -70,6 +70,13 @@ export function closest<T extends { color: string }>(color: string, others: T[])
     .filter((o) => colorDistance(color, o.color) < TOO_CLOSE)
     .sort((a, b) => colorDistance(color, a.color) - colorDistance(color, b.color))[0];
 }
+
+/** Couleurs franches proposées dans le sélecteur, toutes bien différentes. Le rouge tire un peu vers le bleu : un
+    rouge 255-0-0 vire à l'orange sur beaucoup d'écrans. */
+export const SWATCHES = [
+  "#e6001f", "#ff7a00", "#ffe600", "#a6ff00", "#00c814", "#007a33", "#00e0d0", "#00a2ff", "#0033ff", "#7a00ff", "#ff00d4", "#ff8ac4",
+  "#8b4000", "#1f2937",
+];
 
 const GOLDEN_ANGLE = 137.508;
 export const MIN_LUMINANCE = 0.12;
@@ -84,18 +91,19 @@ export function balanced(h: number, s: number, l: number): string {
   return c;
 }
 
-/** Couleur par défaut d'un lieu, distincte des couleurs existantes. */
+/** Couleur par défaut d'un lieu : une couleur franche encore libre, sinon la plus éloignée des autres. */
 export function placeColor(name: string, id: string, existing: string[]): string {
   const seed = hash(`${name.trim().toLowerCase()}|${id}`);
+  const free = SWATCHES.map((_, k) => SWATCHES[(seed + k) % SWATCHES.length]).find((c) => !closest(c, existing.map((color) => ({ color }))));
+  if (free) return free;
   const base = seed % 360;
-  const sat = 62 + (seed % 14); // 62–75 %
+  const sat = 88 + (seed % 12); // 88–99 %
   const light = 46 + ((seed >> 8) % 12); // 46–57 % : ni trop sombre ni trop clair
   let best = balanced(base, sat, light);
   let bestScore = -1;
   for (let k = 0; k < 36; k++) {
     const c = balanced((base + k * GOLDEN_ANGLE) % 360, sat, light);
-    const score = existing.length ? Math.min(...existing.map((e) => colorDistance(c, e))) : Infinity;
-    if (score >= TOO_CLOSE * 1.6) return c;
+    const score = Math.min(...existing.map((e) => colorDistance(c, e)));
     if (score > bestScore) {
       best = c;
       bestScore = score;
@@ -104,8 +112,17 @@ export function placeColor(name: string, id: string, existing: string[]): string
   return best;
 }
 
-/** Palette proposée dans le sélecteur. */
-export const SWATCHES = [
-  "#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#ec4899", "#8b5cf6", "#14b8a6", "#f97316", "#84cc16",
-  "#0891b2", "#be185d",
-];
+/** Chaque lieu prend la couleur franche la plus proche de la sienne, une différente pour chacun. */
+export function vividColors<T extends { id: string; color: string }>(places: T[]): T[] {
+  const pairs = places
+    .flatMap((p) => SWATCHES.map((c) => ({ id: p.id, c, d: colorDistance(p.color, c) })))
+    .sort((a, b) => a.d - b.d);
+  const out = new Map<string, string>();
+  const used = new Set<string>();
+  for (const { id, c } of pairs) {
+    if (out.has(id) || used.has(c)) continue;
+    out.set(id, c);
+    used.add(c);
+  }
+  return places.map((p) => ({ ...p, color: out.get(p.id) ?? p.color })); // plus de lieux que de couleurs : la leur
+}

@@ -387,6 +387,24 @@ function ResultView() {
     }
   };
 
+  const weekPicker = sol.weeks > 1 && (
+      <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1" title={t("result.weeksHint", { n: sol.weeks })}>
+        {Array.from({ length: sol.weeks }, (_, w) => (
+          <button
+            key={w}
+            onClick={() => setWeek(w)}
+            aria-pressed={week % sol.weeks === w}
+            className={clsx(
+              "rounded-lg px-2.5 py-1 text-xs font-medium transition",
+              week % sol.weeks === w ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800",
+            )}
+          >
+            {t("result.week", { w: fixed ? "AB"[w] : w + 1 })}
+          </button>
+        ))}
+      </div>
+    );
+
   return (
     <>
       <PageHeader
@@ -480,23 +498,7 @@ function ResultView() {
           ))}
         </div>}
 
-        {!year && sol.weeks > 1 && (
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1" title={t("result.weeksHint", { n: sol.weeks })}>
-            {Array.from({ length: sol.weeks }, (_, w) => (
-              <button
-                key={w}
-                onClick={() => setWeek(w)}
-                aria-pressed={week % sol.weeks === w}
-                className={clsx(
-                  "rounded-lg px-2.5 py-1 text-xs font-medium transition",
-                  week % sol.weeks === w ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800",
-                )}
-              >
-                {t("result.week", { w: fixed ? "AB"[w] : w + 1 })}
-              </button>
-            ))}
-          </div>
-        )}
+        {!fixed && weekPicker}
 
         <label className="ml-auto flex items-center gap-2 text-sm text-slate-600">
           {t("result.show")}
@@ -542,13 +544,13 @@ function ResultView() {
       </div>
 
       {exportError && <ErrorBox text={t("error.export")} />}
-      {year && (
+      {fixed && (
         <>
-          <YearTable sol={sol} filter={filter} />
-          <p className="mt-2 px-1 text-xs text-slate-500">{t("result.yearHint")}</p>
+          <YearTable sol={sol} filter={filter} seg={year ? undefined : seg} />
+          <p className="mt-2 px-1 text-xs text-slate-500">{t(year ? "result.yearHint" : "result.periodHint")}</p>
         </>
       )}
-      {!year && <TimetableGrid
+      {!fixed && <TimetableGrid
         timetable={ws.timetable!}
         renderCell={(_, id) => {
           const items = contents.get(id) ?? [];
@@ -587,7 +589,10 @@ function ResultView() {
       )}
       {!year && ws.teachers.length > 0 && (
         <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <h2 className="px-4 py-3 font-semibold">{t("result.who")} · {t(segmentKey(seg))}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <h2 className="font-semibold">{t("result.who")} · {t(segmentKey(seg))}</h2>
+            {fixed && weekPicker}
+          </div>
           <div className="max-h-[32rem] overflow-auto">
             <table className="w-full text-sm" aria-label={t("result.who")}>
               <thead className="sticky top-0 bg-slate-50 text-left text-xs text-slate-500">

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "./lib/api";
-import { placeColor } from "./lib/colors";
+import { placeColor, vividColors } from "./lib/colors";
 import { regrid, replaceGrid, type Step } from "./lib/grid";
 import { norm } from "./lib/readiness";
 import type { DayTeachersMap, ImportReport, ImportResult, Issue, Level, Place, Preferences, SchoolClass, Settings, SolveResult, Sport, Teacher, Timetable, Workspace } from "./types";
@@ -213,6 +213,8 @@ interface State {
   removeSport: (id: string) => void;
   addPlace: (name: string) => string;
   updatePlace: (id: string, patch: Partial<Place>) => void;
+  /** toutes les couleurs des lieux deviennent franches */
+  vividPlaces: () => void;
   removePlace: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
   updatePreferences: (patch: Partial<Preferences>) => void;
@@ -447,6 +449,9 @@ export const useStore = create<State>((set, get) => {
       }));
       return id;
     },
+
+    vividPlaces: () =>
+      mutate((ws) => ({ ...ws, places: vividColors(ws.places) })),
 
     updatePlace: (id, patch) =>
       mutate((ws) => ({ ...ws, places: ws.places.map((p) => (p.id === id ? { ...p, ...patch } : p)) })),

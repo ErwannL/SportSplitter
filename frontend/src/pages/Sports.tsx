@@ -45,6 +45,9 @@ export function SportsPage() {
         <Board>
           {ws.sports.map((sp) => {
             const levels = ws.levels.filter((l) => l.sportIds.includes(sp.id));
+            const known = sp.placeIds.filter((id) => ws.places.some((p) => p.id === id));
+            /** échange un lieu avec celui qui le précède */
+            const up = (i: number) => s.updateSport(sp.id, { placeIds: known.map((id, k) => (k === i ? known[i - 1] : k === i - 1 ? known[i] : id)) });
             return (
               <Column
                 key={sp.id}
@@ -91,10 +94,10 @@ export function SportsPage() {
                   </>
                 )}
                 <SectionLabel>{t("sports.places")}</SectionLabel>
+                {known.length > 1 && <p className="-mt-1 px-1 text-xs text-slate-500">{t("sports.placeOrder")}</p>}
                 <div className="flex flex-col gap-2">
-                  {sp.placeIds.map((id) => {
-                    const pl = ws.places.find((p) => p.id === id);
-                    if (!pl) return null;
+                  {known.map((id, i) => {
+                    const pl = ws.places.find((p) => p.id === id)!;
                     return (
                       <Chip
                         key={id}
@@ -103,6 +106,8 @@ export function SportsPage() {
                         taken={otherNames(ws.places, pl.id)}
                         onRename={(name) => s.updatePlace(pl.id, { name })}
                         color={pl.color}
+                        rank={known.length > 1 ? i + 1 : undefined}
+                        onUp={i > 0 ? () => up(i) : undefined}
                         sub={
                           <span className="flex items-center gap-1 text-[10px] text-slate-500">
                             {pl.outdoor && <span className="font-semibold text-emerald-600">{t("sports.ext")}</span>}
@@ -125,6 +130,11 @@ export function SportsPage() {
                     }}
                   />
                 </div>
+                {ws.places.some((p) => p.outdoor && sp.placeIds.includes(p.id)) && (
+                  <div className="-mx-1 rounded-xl border border-slate-100">
+                    <Checkbox label={t("sports.winterOk")} hint={t("sports.winterOkHint")} checked={!!sp.winterOk} onChange={(winterOk) => s.updateSport(sp.id, { winterOk })} />
+                  </div>
+                )}
                 <DayTeachers value={sp.teachersByDay} hint={t("days.sportHint")} onChange={(teachersByDay) => s.updateSport(sp.id, { teachersByDay })} />
                 <div className="mt-auto flex flex-wrap gap-1 pt-2">
                   {levels.length ? (

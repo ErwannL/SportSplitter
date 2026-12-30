@@ -437,6 +437,25 @@ def test_winter_rules():
     assert soft.status == "relaxed" and soft.solutions[0].violations[0].rule == "winter_outdoor"
     assert solve(ws("off")).status == "ok"
     assert "class_no_sport" in codes(solve(ws("hard")))
+    for rule in ("soft", "hard"):  # un seul des deux sports va dehors en hiver : il prend cette place
+        one = ws(rule)
+        one.sports[1].winter_ok = True
+        found = solve(one)
+        assert [v.rule for v in found.solutions[0].violations] == (["winter_outdoor"] if rule == "soft" else [])
+        assert "dehors en hiver" in summary(one)
+
+
+def test_first_place_of_the_list_when_it_is_free():
+    def ws(order):
+        return small({"X": [at("a")], "Y": [at("b")]}, {"a": "6e", "b": "6e"}, [place("gym", FREE), place("salle", FREE)],
+                     [sport("s", order), sport("t", order)], maxSolutions=6)
+    for order in (["gym", "salle"], ["salle", "gym"]):
+        for sol in solve(ws(order)).solutions:  # toutes les variantes : une classe dans le 1, l'autre dans le 2
+            for period in ("S1", "S2"):
+                assert sorted(x.placements[0].place_id for x in sol.assignments if x.period == period) == ["gym", "salle"]
+        alone = ws(order)
+        alone.teachers.pop()
+        assert {x.placements[0].place_id for sol in solve(alone).solutions for x in sol.assignments} == {order[0]}
 
 
 def test_not_enough_sports_repeats_or_refuses():
@@ -564,7 +583,7 @@ def test_export_says_who_is_where():
     assert rows[0] == ("Période", "Jour", "Heure", "Professeur", "Classe", "Sport", "Lieu")
     assert rows[1][:5] == ("Sept - Nov", "J0", "8h00 - 9h00", "M/Mme [X]", "a") and rows[1][6] == "Gym"
     mine = [c for row in wb["M Mme  X"].iter_rows(values_only=True) for c in row if c and "Gym" in str(c)]
-    assert len(mine) == 4 and all(c.startswith("a · ") for c in mine)
+    assert {"S\nGym", "T\nGym"} <= set(mine)  # le sport et le lieu
     assert "M/Mme [X]" in str([c.value for row in wb["Sept - Nov"].iter_rows() for c in row])
     assert wb["Récapitulatif"]["A1"].value == "Classe" and wb["Récapitulatif"]["A2"].value == "a"
     assert sheet_name(wb, "prof") == "prof 2" and sheet_name(wb, "qui est où") == "qui est où 2"
@@ -772,8 +791,16 @@ def test_year_on_one_page():
     assert rows[8][1].startswith("c/\n(") and rows[8][2] == "d/"  # l'heure de fin est écrite quand elle diffère
     assert rows[9][1:3] == ["S/", None] and rows[12][1:3] == [None, "T/"]  # 1re et 4e période
     assert sheet["B4"].fill.fill_type == "linear"  # deux lieux : deux couleurs
+    rich = load_workbook(io.BytesIO(export_solutions(ws, [sol])), rich_text=True)["Toute l'année"]["B4"].value
+    assert [(b.font.color.rgb[-6:], b.text.strip()) for b in rich] == [("000000", "S/"), ("FFFFFF", "T")]  # chacun lisible sur sa couleur
+    book_ = load_workbook(io.BytesIO(export_solutions(ws, [sol])))
+    autumn, winter = book_["Sept - Nov"], book_["Déc - Janv"]
+    assert autumn["A1"].value == "Sept - Nov" and [c.value for c in autumn[4]][1:4] == ["A : S\nGym\nB : T\nStade", "B : T\nStade", "S\nGym"]
+    assert winter.max_row == 1  # rien à cette période
+    assert [c.value for c in book_["Bob"][1]][:2] == ["Heures", "J0"] and book_["Bob"]["B4"].value == "B : T\nStade"
     assert sheet["D4"].fill.fgColor.rgb.endswith("FFFFFF") and sheet["D4"].font.color.rgb.endswith("000000")
     assert sheet["C4"].fill.fgColor.rgb.endswith("102030") and sheet["C4"].font.color.rgb.endswith("FFFFFF")
+    assert book_["Bob"].page_setup.orientation == "portrait"
     assert sheet.page_setup.orientation == "landscape" and sheet.sheet_properties.pageSetUpPr.fitToPage
     legend = {str(c.value) for row in sheet.iter_rows(min_row=14) for c in row if c.value}
     assert {"Gym", "Stade (dehors)", "Lignes 6e", "Lignes 5e", "x/y : semaine A / semaine B", "2 = T2 : Déc - Mars", "4 = P4 : Avr - Juin"} <= legend

@@ -6,6 +6,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from math import ceil
 
+from openpyxl.cell.rich_text import CellRichText, TextBlock
+from openpyxl.cell.text import InlineFont
 from openpyxl.styles import Alignment, Border, Font, GradientFill, PatternFill, Side
 from openpyxl.styles.fills import Stop
 from openpyxl.utils import get_column_letter
@@ -13,7 +15,7 @@ from openpyxl.utils import get_column_letter
 from .messages import render
 from .schemas import MODE_PERIODS, PERIODS, Place, Solution, Workspace
 
-DAY_TINTS = ["DDD6FE", "BBF7D0", "FDE68A", "BFDBFE", "FBCFE8", "E2E8F0"]
+DAY, WHO = "1E293B", "E2E8F0"  # jours et professeurs en gris : seules les couleurs des lieux ressortent
 THIN, THICK = Side(style="thin", color="94A3B8"), Side(style="medium", color="0F172A")
 WIDTH = 18  # « TENNIS DE TABLE » tient sur une ligne
 CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -30,17 +32,20 @@ class Course:
     count: int = 0  # nombre de périodes dans l'année
 
 
-def year_table(ws: Workspace, sol: Solution) -> tuple[list[int], list[tuple[int, dict[tuple[int, int], tuple[str, Course]]]]]:
-    """Nombre de colonnes de chaque jour, puis les blocs : ligne de départ -> {(jour, colonne): (professeur, cours)}."""
+def year_table(ws: Workspace, sol: Solution, segment: str | None = None, teacher: str | None = None) -> tuple[list[int], list[tuple[int, dict[tuple[int, int], tuple[str, Course]]]]]:
+    """Nombre de colonnes de chaque jour, puis les blocs : ligne de départ -> {(jour, colonne): (professeur, cours)}.
+    ``segment`` : une seule période de l'année ; ``teacher`` : un seul professeur."""
     classes, levels = {c.id: c.name for c in ws.classes}, {lv.id: lv for lv in ws.levels}
     sports, places = {s.id: s.name for s in ws.sports}, {p.id: p for p in ws.places}
     order = {t.id: i for i, t in enumerate(ws.teachers)}
     found: dict[tuple[int, int, str], Course] = {}
     for a in sol.assignments:
-        periods = MODE_PERIODS[levels[a.level_id].mode]
+        if segment and segment not in PERIODS[a.period]:
+            continue
+        periods = [a.period] if segment else MODE_PERIODS[levels[a.level_id].mode]
         name = classes.get(a.class_id or "", levels[a.level_id].name)
         for pl in a.placements:
-            for tid in pl.teacher_ids:
+            for tid in [t for t in pl.teacher_ids if teacher in (None, t)]:
                 c = found.setdefault((a.row, a.day, tid), Course(a.row, a.row + a.span))
                 c.end, c.count = max(c.end, a.row + a.span), max(c.count, len(periods))
                 if name not in c.classes.setdefault(a.week, []):
@@ -67,19 +72,21 @@ def year_table(ws: Workspace, sol: Solution) -> tuple[list[int], list[tuple[int,
     return lanes, blocks
 
 
-def by_week(values: list[str], sep: str = "/") -> str:
+def by_week(values: list[str]) -> str:
     """Semaine A / semaine B : « 4eF/4eD », « /3eC » (semaine B seulement), ou une seule fois si c'est pareil."""
-    return values[0] if len(set(values)) == 1 else sep.join(values)
+    return values[0] if len(set(values)) == 1 else "/".join(values)
 
 
 def _hex(color: str) -> str:
     c = color.lstrip("#")
-    return ("".join(ch * 2 for ch in c) if len(c) == 3 else c)[:6].upper()
+    return ("".join(ch * 2 for ch in c) if len(c) == 3 else c)[:6].upper() or "FFFFFF"
 
 
-def _ink(colors: list[str]) -> str:
-    light = [0.299 * int(c[:2], 16) + 0.587 * int(c[2:4], 16) + 0.114 * int(c[4:], 16) for c in colors]
-    return "000000" if sum(light) / len(light) > 140 else "FFFFFF"
+def _text_color(color: str) -> str:
+    """Noir ou blanc, le plus lisible sur cette couleur (même règle qu'à l'écran)."""
+    c = _hex(color)
+    part = [(v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4) for v in (int(c[k:k + 2], 16) / 255 for k in (0, 2, 4))]
+    return "000000" if 0.2126 * part[0] + 0.7152 * part[1] + 0.0722 * part[2] > 0.25 else "FFFFFF"
 
 
 def _height(text: str) -> int:
@@ -89,14 +96,30 @@ def _height(text: str) -> int:
 
 def _paint(cell, colors: list[str]) -> None:
     """Couleur du lieu ; deux lieux selon la semaine : les deux couleurs, de haut en bas."""
-    cell.font = Font(bold=True, size=11, color=_ink(colors))
+    cell.font = Font(bold=True, size=11, color=_text_color(colors[0]))
     cell.fill = (PatternFill("solid", fgColor=colors[0]) if len(set(colors)) == 1
                  else GradientFill(type="linear", degree=90, stop=(Stop(colors[0], 0), Stop(colors[0], 0.45),
                                                                    Stop(colors[-1], 0.55), Stop(colors[-1], 1))))
 
 
-def write_year(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], lang: str, broken: bool = False) -> None:
-    lanes, blocks = year_table(ws, sol)
+def _course_text(found: list[tuple[str, Place] | None], detail: bool):
+    """Sport (et lieu) d'une case. Semaines A et B différentes : l'une sous l'autre, chacune lisible sur sa couleur."""
+    names = [(f"{x[0]}\n{x[1].name}" if detail else x[0]) if x else "" for x in found]
+    if len({(x[0], x[1].id) if x else None for x in found}) == 1 or not all(found):
+        return by_week(names) if not detail or all(found) else "\n".join(f"{'AB'[w]} : {n}" for w, n in enumerate(names) if n)
+    if detail:
+        names = [f"{'AB'[w]} : {x[0]}\n{x[1].name}" for w, x in enumerate(found) if x]
+    return CellRichText(*[TextBlock(InlineFont(b=True, sz=11, color=_text_color(x[1].color)), n + ("" if w or detail else "/") + ("" if w else "\n"))
+                          for w, (x, n) in enumerate(zip(found, names, strict=True)) if x])
+
+
+def write_year(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], lang: str, broken: bool = False,
+               segment: str | None = None, teacher: str | None = None) -> None:
+    """Toute l'année ; ou une période, ou un professeur : il y a alors la place d'écrire aussi le lieu."""
+    lanes, blocks = year_table(ws, sol, segment, teacher)
+    if not blocks:
+        return
+    detail = bool(segment or teacher)
     rows, names = ws.timetable.rows, {t.id: t.name for t in ws.teachers}  # type: ignore[union-attr]
     first = [2 + sum(lanes[:d]) for d in range(len(lanes))]
     last = 1 + sum(lanes)
@@ -108,10 +131,13 @@ def write_year(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], lang
             cell.fill = PatternFill("solid", fgColor=fill)
         return cell
 
-    put(1, 1, labels["hours"], 12)
+    def dark(cell):
+        cell.fill, cell.font = PatternFill("solid", fgColor=DAY), Font(bold=True, size=cell.font.sz, color="FFFFFF")
+
+    dark(put(1, 1, labels[segment] if segment else labels["hours"], 12))
     for d, day in enumerate(ws.timetable.days):  # type: ignore[union-attr]
         if lanes[d]:
-            put(1, first[d], day.upper(), 16, DAY_TINTS[d % len(DAY_TINTS)])
+            dark(put(1, first[d], day.upper(), 16))
             sheet.merge_cells(start_row=1, end_row=1, start_column=first[d], end_column=first[d] + lanes[d] - 1)
     sheet.row_dimensions[1].height = 26
     top = 2
@@ -123,13 +149,13 @@ def write_year(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], lang
         sheet.merge_cells(start_row=top, end_row=top + 1 + count, start_column=1, end_column=1)
         for (d, lane), (tid, course) in cells.items():
             col, weeks = first[d] + lane, range(sol.weeks)
-            put(top, col, names[tid], 11, DAY_TINTS[d % len(DAY_TINTS)])
+            put(top, col, names[tid], 11, WHO)
             who = by_week([" + ".join(course.classes.get(w, [])) for w in weeks])
             other = f"\n({rows[start].start} – {rows[course.end - 1].end})" if course.end != end else ""
             put(top + 1, col, who + other, 14 if not other else 11)
             for i in range(course.count):
                 found = [course.lines.get((w, i)) for w in weeks]
-                cell = put(top + 2 + i, col, by_week([x[0] if x else "" for x in found], "/\n" if all(found) else "/"))
+                cell = put(top + 2 + i, col, _course_text(found, detail))
                 _paint(cell, [_hex(x[1].color) for x in found if x] or ["FFFFFF"])
         for r in range(top, top + 2 + count):  # la hauteur suit la case la plus remplie
             text = max(_height(str(sheet.cell(r, c).value or "")) for c in range(2, last + 1))
@@ -141,22 +167,23 @@ def write_year(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], lang
             sheet.cell(r, c).border = Border(left=THICK if c in (1, *first) else THIN, right=THICK if c == last else THIN,
                                              top=THICK if r == 1 or r - 1 in edges else THIN,
                                              bottom=THICK if r in edges else THIN)
-    _legend(sheet, ws, sol, labels, top + 1)
+    _legend(sheet, ws, sol, labels, top + 1, segment, teacher)
     if broken and sol.violations:
         r = top + 3 + max(len(ws.places), 4)
         sheet.cell(r, 1, labels["broken"]).font = Font(bold=True, color="B91C1C")
         for k, v in enumerate(sol.violations):
             sheet.cell(r + 1 + k, 1, render(v.rule, v.params, lang) if v.params else v.message)
     sheet.column_dimensions["A"].width = 11
-    for c in range(2, max(last, 13) + 1):
-        sheet.column_dimensions[get_column_letter(c)].width = WIDTH + 1
+    for c in range(2, max(last, 5 if teacher else 13) + 1):
+        sheet.column_dimensions[get_column_letter(c)].width = WIDTH + (4 if detail else 1)
     sheet.freeze_panes = "B2"
-    sheet.page_setup.orientation, sheet.page_setup.paperSize = "landscape", 9
+    sheet.page_setup.orientation, sheet.page_setup.paperSize = "portrait" if teacher else "landscape", 9
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     sheet.page_margins.left = sheet.page_margins.right = sheet.page_margins.top = sheet.page_margins.bottom = 0.3
 
 
-def _legend(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], top: int) -> None:
+def _legend(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], top: int, segment: str | None,
+            teacher: str | None) -> None:
     """Couleur de chaque lieu, et ce que veut dire chaque ligne (T1, T2… ou P1, P2…) selon le niveau."""
     def text(r: int, c: int, value: str, width: int = 2, bold: bool = False):
         cell = sheet.cell(r, c, value)
@@ -165,20 +192,23 @@ def _legend(sheet, ws: Workspace, sol: Solution, labels: dict[str, str], top: in
         return cell
 
     text(top, 2, labels["place"], bold=True)
-    used = {pl.place_id for a in sol.assignments for pl in a.placements}
+    shown = [(a.level_id, pl.place_id) for a in sol.assignments for pl in a.placements
+             if (not segment or segment in PERIODS[a.period]) and (not teacher or teacher in pl.teacher_ids)]
+    used = {place for _, place in shown}
     for k, place in enumerate(p for p in ws.places if p.id in used):
         cell = text(top + 1 + k, 2, place.name + (f" ({labels['outside']})" if place.outdoor else ""))
         _paint(cell, [_hex(place.color)])
-    col = 5
-    planned = {a.level_id for a in sol.assignments}
+    step = 2 if teacher else 3  # une feuille de professeur n'a que quelques colonnes
+    col = 2 + step
+    planned = {level for level, _ in shown}
     for mode, periods in MODE_PERIODS.items():
         levels = [lv.name for lv in ws.levels if lv.mode == mode and lv.id in planned]
-        if not levels:
+        if not levels or segment:
             continue
         text(top, col, f"{labels['lines']} {', '.join(levels)}", bold=True)
         for i, p in enumerate(periods):
             begin, stop = (labels[PERIODS[p][k]].split(" - ")[k] for k in (0, -1))
             text(top + 1 + i, col, f"{i + 1} = {p} : {begin} - {stop}")
-        col += 3
+        col += step
     if sol.weeks > 1:
-        text(top, col, labels["ab"], 3)
+        text(top + (5 if teacher else 0), col - (step if teacher else 0), labels["ab"], step)

@@ -13,7 +13,7 @@ from openpyxl.utils import get_column_letter
 from .grid import day_index, fmt_time, to_minutes
 from .messages import render
 from .schemas import MODE_PERIODS, PERIODS, SEGMENTS, Assignment, Cell, Entry, Solution, TimeRow, Timetable, Workspace
-from .year_sheet import write_year
+from .year_sheet import _hex, _text_color, write_year
 
 
 class TimetableError(ValueError):
@@ -193,17 +193,6 @@ CLOSED_FILL = PatternFill("solid", fgColor="E2E8F0")
 WRAP = Alignment(wrap_text=True, vertical="center", horizontal="center")
 
 
-def _hex(color: str) -> str:
-    c = color.lstrip("#")
-    return ("".join(ch * 2 for ch in c) if len(c) == 3 else c)[:6].upper() or "FFFFFF"
-
-
-def _text_color(color: str) -> str:
-    c = _hex(color)
-    r, g, b = int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16)
-    return "000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else "FFFFFF"
-
-
 def cycle_length(ws: Workspace, a: Assignment, weeks: int) -> int:
     """Au bout de combien de semaines cette séance revient."""
     if ws.preferences.scheduling == "fixed":  # emplois du temps des professeurs : semaines A / B
@@ -368,12 +357,18 @@ def export_solutions(ws: Workspace, sols: list[Solution], lang: str = "fr") -> b
             _write_who(wb.create_sheet(L["who"]), ws, sol, lang)
         for seg in SEGMENTS:
             sh = wb.create_sheet(L[seg])
+            if whole:
+                write_year(sh, ws, sol, L, lang, segment=seg)
+                continue
             top = 1
             for week in range(sol.weeks):
                 top = _write_grid(sh, ws, sol, seg, top, lang, week)
             _widths(sh, n)
         for t in ws.teachers:  # une feuille à remettre à chaque professeur
             sh = wb.create_sheet(sheet_name(wb, t.name))
+            if whole:
+                write_year(sh, ws, sol, L, lang, teacher=t.id)
+                continue
             top = 1
             for seg in SEGMENTS:
                 for week in range(sol.weeks):

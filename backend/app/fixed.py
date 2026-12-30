@@ -149,7 +149,8 @@ class _Fixed:
             place = self.places.get(pid)
             if place is None or not can_teach(self.ws, who, q.teacher.place_ids, self.sports[sid], place, q.day):
                 continue
-            if place.outdoor and self.ws.settings.winter_rule == "hard" and winter.intersection(segs):
+            if (place.outdoor and not self.sports[sid].winter_ok and self.ws.settings.winter_rule == "hard"
+                    and winter.intersection(segs)):
                 continue
             if q.cls.id in self.paired.get(sid, ()) and capacity.least(place, sid, q.slots) < self.ws.settings.barrette_min_groups:
                 continue
@@ -266,7 +267,7 @@ class _Fixed:
                         zs.append(z)
                         for seg in PERIODS[p]:
                             self.at.setdefault((qi, seg), []).append((s, place.id, z))
-                        if place.outdoor and cold:
+                        if place.outdoor and cold and not self.sports[s].winter_ok:
                             outside.append(z)
                     m.add(sum(zs) <= self.x[cls.id, p, q.act, s])
                     found += zs
@@ -356,6 +357,10 @@ class _Fixed:
         order = [late, winter, prio] if self.ws.settings.priority_required else [winter, prio, late]
         return [sum(self.miss.values()), sum(self.again), *order, sum(self.repeats)]
 
+    def far(self):
+        """Lieux par ordre de préférence : 0 pour le premier de la liste du sport, 1 pour le deuxième…"""
+        return sum(self.sports[s].place_ids.index(pid) * z for (_, _, s, pid), z in self.z.items())
+
     def extract(self, solver, index: int) -> Solution:
         plan: dict[str, dict[str, list[str]]] = {}
         chosen: dict[tuple[str, str, int], str] = {}
@@ -391,7 +396,7 @@ class _Fixed:
         for (cid, p), v in self.winter.items():
             if solver.value(v):
                 pids = sorted({a.placements[0].place_id for a in assignments if a.class_id == cid and a.period == p
-                               and self.places[a.placements[0].place_id].outdoor})
+                               and self.places[a.placements[0].place_id].outdoor and not self.sports[a.sport_id].winter_ok})
                 params = {"level": names[cid], "place": ", ".join(self.places[x].name for x in pids), "period": p}
                 out.append(Violation(rule="winter_outdoor", period=p, placeId=pids[0], params=params,
                                      message=render("winter_outdoor", params)))
@@ -461,6 +466,16 @@ def _improve(model: _Fixed, solver, goal, limit: float):
     return better if found else solver
 
 
+def _first_places(model: _Fixed, solver, limit: float):
+    """Mêmes sports, mais chaque cours va dans le premier lieu de la liste qui est libre."""
+    trial = model.m.clone()
+    for var in model.x.values():
+        trial.add(var == solver.value(var))
+    trial.minimize(model.far())
+    better = _solver(limit, 1)
+    return better if better.solve(trial) in (cp_model.OPTIMAL, cp_model.FEASIBLE) else solver
+
+
 def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
     model = _Fixed(ws)
     issues = issues + model.issues
@@ -488,6 +503,9 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
     if model.alone:  # à qualité égale, réunir le plus possible les classes en barrette
         solver = _improve(model, solver, sum(model.alone), cfg.time_limit / 4)
         model.m.add(sum(model.alone) <= sum(solver.value(v) for v in model.alone))
+    # puis les lieux préférés : le premier de la liste de chaque sport dès qu'il est libre
+    solver = _improve(model, solver, model.far(), cfg.time_limit / 4)
+    far = solver.value(model.far())
     solutions = [model.extract(solver, 0)]
     # variantes de même qualité, volontairement différentes les unes des autres
     deadline, wanted = time.monotonic() + cfg.time_limit, cfg.max_solutions
@@ -499,11 +517,14 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         variables, gap = gaps[0]
         other = model.m.clone()
         other.clear_objective()
+        other.add(model.far() <= far + (max(3, far // 4) if variables is sports else 0))
         for old in found:
             chosen = [v for v in variables if old.value(v)]
             other.add(sum(chosen) <= len(chosen) - gap)
         solver = _solver(min(cfg.time_limit / 4, deadline - time.monotonic()), len(solutions))
         if solver.solve(other) in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+            if variables is sports:
+                solver = _first_places(model, solver, cfg.time_limit / 10)
             found.append(solver)
             solutions.append(model.extract(solver, len(solutions)))
         else:

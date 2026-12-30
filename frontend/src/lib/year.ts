@@ -1,5 +1,5 @@
-import type { Place, Solution, Workspace } from "../types";
-import { MODE_PERIODS } from "./periods";
+import type { Place, Segment, Solution, Workspace } from "../types";
+import { MODE_PERIODS, PERIODS } from "./periods";
 import { EVERYONE, type Filter } from "./filter";
 
 /** Ce que fait une classe pendant une période : une entrée par semaine (A, B), une seule si c'est pareil. */
@@ -27,8 +27,9 @@ export interface YearBlock {
   cells: Map<string, YearCourse>;
 }
 
-/** Toute l'année d'un coup : un bloc par heure, une colonne par prof et par jour (même tableau que l'export Excel). */
-export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYONE): { lanes: number[]; blocks: YearBlock[] } {
+/** Toute l'année d'un coup, ou une seule période (`seg`) : un bloc par heure, une colonne par prof et par jour
+    (même tableau que l'export Excel). */
+export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYONE, seg?: Segment): { lanes: number[]; blocks: YearBlock[] } {
   const classes = new Map(ws.classes.map((c) => [c.id, c.name]));
   const levels = new Map(ws.levels.map((l) => [l.id, l]));
   const sports = new Map(ws.sports.map((s) => [s.id, s.name]));
@@ -36,8 +37,8 @@ export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYON
   const found = new Map<string, YearCourse & { row: number; day: number; id: string }>();
   for (const a of sol.assignments) {
     const level = levels.get(a.levelId);
-    if (!level) continue; // niveau supprimé depuis le calcul
-    const periods = MODE_PERIODS[level.mode];
+    if (!level || (seg && !PERIODS[a.period].includes(seg))) continue; // niveau supprimé depuis le calcul, ou autre période
+    const periods = seg ? [a.period] : MODE_PERIODS[level.mode];
     for (const p of a.placements) {
       const place = places.get(p.placeId);
       if (!place) continue;

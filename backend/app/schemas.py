@@ -136,6 +136,9 @@ class Sport(Camel):
     barrette: bool = False
     # barrette entre niveaux : une 4e peut y aller avec une 3e (sinon, seulement avec une autre 4e)
     barrette_mixed: bool = Field(False, alias="barretteMixed")
+    # faisable dehors même en hiver (course d'orientation, demi-fond)
+    winter_ok: bool = Field(False, alias="winterOk")
+    # par ordre de préférence : le premier dès qu'il est libre
     place_ids: list[str] = Field(default_factory=list, alias="placeIds")
     # jour -> professeurs qui encadrent ce sport ce jour-là (jour absent ou vide = tous)
     teachers_by_day: dict[str, list[str]] = Field(default_factory=dict, alias="teachersByDay")

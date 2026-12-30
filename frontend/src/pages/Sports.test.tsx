@@ -24,6 +24,9 @@ describe("SportsPage", () => {
     const hand = within(document.getElementById("col-s2")!);
     expect(hand.getByText("Aucune classe")).toBeInTheDocument();
     expect(foot.getByText("DEHORS")).toBeInTheDocument();
+    expect(hand.queryByText("Dehors, même en hiver")).toBeNull(); // aucun lieu dehors
+    await u.click(foot.getByText("Dehors, même en hiver"));
+    expect(ws().sports[0].winterOk).toBe(true);
     await u.click(foot.getByText("Prioritaire"));
     await u.click(foot.getByText("Barrette"));
     expect(ws().sports[0]).toMatchObject({ priority: false, barrette: true });
@@ -32,9 +35,17 @@ describe("SportsPage", () => {
     await u.click(hand.getByText("Ajouter"));
     await u.click(hand.getByText("Gym"));
     expect(ws().sports[1].placeIds).toEqual(["ghost", "p2"]);
+    expect(hand.queryByText(/Le 1 d'abord/)).toBeNull(); // un seul lieu : pas d'ordre à dire
     await u.keyboard("Piscine{Enter}");
     expect(ws().places.map((p) => p.name)).toContain("Piscine");
     expect(ws().sports[1].placeIds).toHaveLength(3);
+    // l'ordre des lieux est une préférence : 1, 2, 3, et une flèche pour monter
+    await u.keyboard("Dojo{Enter}");
+    const names = () => ws().sports[1].placeIds.map((id) => ws().places.find((p) => p.id === id)!.name);
+    expect(hand.getByText(/Le 1 d'abord/)).toBeInTheDocument();
+    expect(hand.queryByLabelText("Faire monter Gym")).toBeNull();
+    await u.click(hand.getByLabelText("Faire monter Dojo"));
+    expect(names()).toEqual(["Gym", "Dojo", "Piscine"]);
     await u.click(screen.getByText("Ajouter un sport"));
     expect(ws().sports[2].name).toBe("Sport 3");
     const input = foot.getByDisplayValue("Foot");

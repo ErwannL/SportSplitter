@@ -154,7 +154,7 @@ def _free(ws: Workspace, sp: Sport, pl: Place, cand: Candidate, period: str) -> 
     lieu, l'hiver et les professeurs, s'ils sont saisis)"""
     cfg, segs = ws.settings, PERIODS[period]
     if (pl.id not in sp.place_ids or not all(seg in pl.availability.get(sid, []) for sid in cand.slots for seg in segs)
-            or (pl.outdoor and cfg.winter_rule == "hard" and set(segs) & set(cfg.winter_segments))):
+            or (pl.outdoor and not sp.winter_ok and cfg.winter_rule == "hard" and set(segs) & set(cfg.winter_segments))):
         return 0
     room = capacity.least(pl, sp.id, cand.slots)
     if ws.teachers:
@@ -423,17 +423,25 @@ class _Model:
                     for ci, cand in enumerate(q.candidates):
                         chosen = []
                         for pid, place in places.items():
-                            supporting = [self.x[lv.id, p, k, s] for s in lsports if pid in sports[s].place_ids]
+                            here = [s for s in lsports if pid in sports[s].place_ids]
+                            cold = [s for s in here if place.outdoor and is_winter and not sports[s].winter_ok]
+                            if cfg.winter_rule == "hard":  # dehors en hiver : seulement les sports qui le permettent
+                                here = [s for s in here if s not in cold]
+                            supporting = [self.x[lv.id, p, k, s] for s in here]
                             if not supporting:
                                 continue
                             if not all(seg in place.availability.get(sid, []) for sid in cand.slots for seg in segs):
                                 continue
-                            if place.outdoor and is_winter and cfg.winter_rule == "hard":
-                                continue
                             n = self.u[qi, ci, p, pid] = m.new_bool_var(f"u_{qi}_{ci}_{p}_{pid}")
                             m.add(n <= sum(supporting))
                             chosen.append(n)
-                            if place.outdoor and is_winter:
+                            if cold and len(cold) < len(here):  # compte seulement si le sport choisi craint l'hiver
+                                bad, chills = m.new_bool_var(""), sum(self.x[lv.id, p, k, s] for s in cold)
+                                m.add(bad <= n)
+                                m.add(bad <= chills)
+                                m.add(bad >= n + chills - 1)
+                                outdoor_uses.append(bad)
+                            elif set(cold) & set(here):
                                 outdoor_uses.append(n)
                         m.add(sum(chosen) == self.y[qi, ci])
                 if outdoor_uses:
@@ -597,7 +605,7 @@ class _Model:
         for (lid, p), v in self.v.items():
             if solver.value(v):
                 pids = sorted({a.placements[i].place_id for a in assignments if a.level_id == lid and a.period == p
-                               for i in range(len(a.placements)) if self.places[a.placements[i].place_id].outdoor})
+                               for i in range(len(a.placements)) if self.places[a.placements[i].place_id].outdoor and not self.sports[a.sport_id].winter_ok})
                 params = {"level": names[lid], "place": ", ".join(self.places[x].name for x in pids), "period": p}
                 violations.append(Violation(rule="winter_outdoor", levelId=lid, period=p, placeId=pids[0],
                                             params=params, message=render("winter_outdoor", params)))
@@ -658,6 +666,23 @@ def _optimum(ws: Workspace) -> tuple[_Model, cp_model.CpSolver, bool] | None:
     return model, solver, proven
 
 
+def _first_places(model: _Model, solver: cp_model.CpSolver) -> cp_model.CpSolver:
+    """Mêmes sports, mêmes horaires, mais chaque séance va dans le premier lieu de la liste qui est libre."""
+    if all(len(sp.place_ids) < 2 for sp in model.ws.sports):
+        return solver
+    trial, goal = model.m.clone(), []
+    for var in [*model.x.values(), *model.y.values()]:
+        trial.add(var == solver.value(var))
+    sport = {(lid, p, k): s for (lid, p, k, s), var in model.x.items() if solver.value(var)}
+    for (qi, ci, p, pid), var in model.u.items():
+        q = model.sessions[qi]
+        order = model.sports[sport[q.level.id, p, activity(q.level, q.index)]].place_ids
+        if solver.value(model.y[qi, ci]) and pid in order:
+            goal.append(order.index(pid) * var)
+    trial.minimize(sum(goal))
+    return _run(trial, 2.0) or solver
+
+
 def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution], bool]:
     """Le meilleur planning, puis d'autres de même qualité, volontairement différents les uns des autres."""
     ws, m = model.ws, model.m
@@ -668,6 +693,7 @@ def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution],
     m.minimize(late * (len(model.sessions) * rows * (days + 1) + 1) + model.fill)
     solver = _run(m, limit / 2, gap=0.0 if len(ws.levels) <= 4 else 0.02) or solver  # sans mieux, on garde le premier planning
     m.add(late <= int(solver.value(late)))
+    solver = _first_places(model, solver)
     solutions = [model.extract(solver, 0)]
     seen = {_key(solutions[0])}
     # autour du meilleur remplissage : chaque séance peut s'en écarter d'environ un jour
@@ -686,6 +712,7 @@ def _variants(model: _Model, solver: cp_model.CpSolver) -> tuple[list[Solution],
             if owner not in free:
                 trial.add(var == solver.value(var))
         found = _run(trial, min(2.0, deadline - time.monotonic()), len(solutions))
+        found = _first_places(model, found) if found else None
         sol = model.extract(found, 0) if found else None
         if found is None or _key(sol) in seen:
             repeats += 1

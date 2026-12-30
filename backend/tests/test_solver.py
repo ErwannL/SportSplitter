@@ -162,6 +162,27 @@ def test_winter_hard_and_off():
     assert res.status == "ok" and not res.solutions[0].violations
 
 
+def test_sport_allowed_outside_in_winter():
+    for rule in ("soft", "hard"):
+        ws = _winter(rule)
+        ws.sports[0].winter_ok = True
+        res = solve(ws)
+        assert res.status == "ok" and not res.solutions[0].violations
+        # deux sports dans le même lieu : celui qui craint l'hiver n'y va pas à ce moment-là
+        ws.sports.append(sport("hand", ["field"]))
+        ws.levels[0].sport_ids.append("hand")
+        res = solve(ws)
+        assert res.status == "ok" and all(s.plan["L"]["T2"] == ["foot"] for s in res.solutions)
+
+
+def test_first_place_of_the_list_when_it_is_free():
+    tt = grid(days=2, minutes=[60, 60])
+    for order in (["one", "two"], ["two", "one"]):
+        ws = workspace(tt, [level("L", ["foot", "hand"])], [sport("foot", order), sport("hand", order)],
+                       [place("one", slots(tt)), place("two", slots(tt))])
+        assert {a.placements[0].place_id for s in solve(ws).solutions for a in s.assignments} == {order[0]}
+
+
 def test_winter_soft_prefers_indoor():
     tt = grid(days=1, minutes=[60])
     ws = workspace(tt, [level("L", ["foot", "gym"])], [sport("foot", ["field"]), sport("gym", ["hall"])],

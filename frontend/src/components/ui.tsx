@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowUp, Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { norm } from "../lib/text";
@@ -240,9 +240,15 @@ export function Chip({
   taken,
   sub,
   to,
+  rank,
+  onUp,
 }: {
   label: string;
   color?: string;
+  /** place dans l'ordre de préférence : 1, 2, 3… */
+  rank?: number;
+  /** passe avant le précédent */
+  onUp?: () => void;
   onRemove?: () => void;
   /** renomme l'élément partout, sans quitter la page */
   onRename?: (name: string) => void;
@@ -256,17 +262,25 @@ export function Chip({
   const small = "shrink-0 text-slate-400 transition hover:text-indigo-600 focus-visible:text-indigo-600";
   return (
     <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 transition hover:border-indigo-200">
+      {rank !== undefined && <span className="w-3 shrink-0 text-center text-sm font-bold text-indigo-700">{rank}</span>}
       {color && <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: color }} />}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       {editing ? (
         <InlineEdit value={label} onChange={onRename!} taken={taken} editing onDone={() => setEditing(false)} className="-my-1 py-0.5 text-sm font-medium" />
       ) : to ? (
-        <Link to={to} title={t("common.open", { name: label })} className="flex-1 truncate text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline">
+        <Link to={to} title={t("common.open", { name: label })} className="truncate text-sm font-medium text-slate-700 hover:text-indigo-600 hover:underline">
           {label}
         </Link>
       ) : (
-        <span className="flex-1 truncate text-sm font-medium text-slate-700">{label}</span>
+        <span className="truncate text-sm font-medium text-slate-700">{label}</span>
       )}
       {!editing && sub}
+      </div>
+      {!editing && onUp && (
+        <button onClick={onUp} aria-label={t("common.up", { name: label })} title={t("common.up", { name: label })} className={small}>
+          <ArrowUp size={16} />
+        </button>
+      )}
       {!editing && onRename && (
         <button onClick={() => setEditing(true)} aria-label={t("common.renameItem", { name: label })} title={t("common.rename")} className={small}>
           <Pencil size={14} />

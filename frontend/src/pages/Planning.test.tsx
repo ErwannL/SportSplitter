@@ -396,7 +396,8 @@ describe("PlanningPage : emplois du temps des profs", () => {
     const select = screen.getByLabelText("Afficher");
     await u.selectOptions(select, "teacher:t1");
     expect(lines()).toEqual(["Lundi8h – 10hAda6eAFootStade"]);
-    expect(screen.getAllByTitle("6eA · Foot · Stade · Ada · 8h – 10h")).toHaveLength(2);
+    // même tableau que l'année, avec le lieu en plus
+    expect(within(screen.getByRole("table", { name: "Sept – Nov" })).getByTitle("6eA · Foot · Stade")).toHaveTextContent("FootStade");
     await u.selectOptions(select, "class:c");
     expect(lines()).toEqual([]);
     await u.click(screen.getByText("Semaine B"));
@@ -416,5 +417,16 @@ describe("PlanningPage : emplois du temps des profs", () => {
     useStore.setState({ result: result({ solutions: [sol] }) });
     renderAt(<PlanningPage />);
     expect(screen.getAllByText("6eA").length).toBeGreaterThan(0);
+  });
+  it("SportSplitter place les séances : la grille dit aussi quel prof", () => {
+    const ws = fixedWs();
+    ws.preferences.scheduling = "auto";
+    setWs(ws);
+    const sol = fixedSolution();
+    sol.assignments = [at("a", ["t1"])];
+    useStore.setState({ result: result({ solutions: [sol] }) });
+    renderAt(<PlanningPage />);
+    expect(screen.queryByText("Toute l'année")).toBeNull();
+    expect(screen.getByTitle("6eA · Foot · Stade · Ada · 8h – 9h")).toHaveTextContent("Ada");
   });
 });
