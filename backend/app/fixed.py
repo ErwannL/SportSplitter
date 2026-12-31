@@ -56,6 +56,7 @@ class Course:
     row: int
     span: int
     slots: list[str]  # cellules de la grille, pour les disponibilités des lieux
+    free: bool = False  # ce cours peut suivre un autre ordre que les autres cours de la classe
 
     @property
     def rows(self) -> range:
@@ -63,7 +64,7 @@ class Course:
 
     @property
     def act(self) -> int:
-        return self.k if self.level.per_session else 0
+        return self.k if self.level.per_session or self.free else 0
 
     @property
     def weeks(self) -> tuple[int, ...]:
@@ -100,14 +101,18 @@ def courses(ws: Workspace) -> list[Course]:
 
 
 class _Fixed:
-    def __init__(self, ws: Workspace):
+    def __init__(self, ws: Workspace, swap: bool = False):
+        """``swap`` : une classe peut faire ses sports dans un autre ordre à l'un de ses cours, le moins possible."""
         self.ws = ws
         cfg = ws.settings
         self.m = cp_model.CpModel()
         self.sports = {s.id: s for s in ws.sports}
         self.places = {p.id: p for p in ws.places}
         self.courses = courses(ws)
+        for q in self.courses:
+            q.free = swap and not q.level.per_session
         self.issues: list[Issue] = []
+        self.swaps: dict[tuple[str, str], cp_model.IntVar] = {}  # classe et période : deux sports selon le cours
         self.x: dict[tuple[str, str, int, str], cp_model.IntVar] = {}
         self.z: dict[tuple[int, str, str, str], cp_model.IntVar] = {}
         self.miss: dict[tuple[int, str], cp_model.IntVar] = {}
@@ -196,7 +201,7 @@ class _Fixed:
         left = {cid for cid, mine in by_class.items() if sid in mine[0][1].level.sport_ids}
         while True:
             kept = {cid for cid in left
-                    if any(all(self._paired(qi, sid, left) for qi, q in by_class[cid] if q.act == k)
+                    if any(all(self._paired(qi, sid, left) for qi, q in by_class[cid] if q.act == k or q.free)
                            for k in {q.act for _, q in by_class[cid]})}
             if kept == left:
                 return kept
@@ -216,6 +221,7 @@ class _Fixed:
         cls, lv = mine[0][1].cls, mine[0][1].level
         periods = MODE_PERIODS[lv.mode]
         acts = sorted({q.act for _, q in mine})
+        linked = not lv.per_session  # les mêmes sports à tous les cours, sinon une activité par cours
         options = {(qi, p, s): self._options(q, s, PERIODS[p], winter)
                    for qi, q in mine for p in periods for s in dict.fromkeys(lv.sport_ids) if s in self.sports}
 
@@ -224,14 +230,15 @@ class _Fixed:
             def ok(qi: int, p: str) -> bool:
                 pair = cls.id not in self.paired.get(s, ()) or self._paired(qi, s, self.paired[s])
                 return pair and bool(options[qi, p, s])
-            return any(all(ok(qi, p) for qi, q in mine if q.act == k) for p in periods for k in acts)
+            found = [any(all(ok(qi, p) for qi, q in mine if q.act == k) for p in periods) for k in acts]
+            return all(found) if linked else any(found)
 
         known = [s for s in dict.fromkeys(lv.sport_ids) if s in self.sports]
         sports = [s for s in known if fits(s)]
         for s in known:
             if s not in sports:
                 ignored.setdefault((lv.id, s, self._why(s, cls.id)), []).append(cls.name)
-        needed = len(periods) * len(acts)
+        needed = len(periods) * (1 if linked else len(acts))
         if not sports:
             self.issues.append(issue("class_no_sport", target=cls.id, target_type="level", level=cls.name))
             return
@@ -248,11 +255,14 @@ class _Fixed:
                 for s in sports:
                     self.x[cls.id, p, k, s] = m.new_bool_var("")
                 m.add_exactly_one(self.x[cls.id, p, k, s] for s in sports)
-            if len(sports) >= len(acts):  # une activité différente à chaque séance
+            if not linked and len(sports) >= len(acts):  # une activité différente à chaque séance
                 for s in sports:
                     m.add_at_most_one(self.x[cls.id, p, k, s] for k in acts)
         for s in sports:
-            used = sum(self.x[cls.id, p, k, s] for p in periods for k in acts)
+            counts = [sum(self.x[cls.id, p, k, s] for p in periods) for k in acts]
+            for other in counts[1:] if linked else ():  # un autre ordre, mais jamais un sport de plus ou de moins
+                m.add(other == counts[0])
+            used = counts[0] if linked else sum(counts)
             if len(sports) >= needed and not cfg.allow_repeat:
                 m.add(used <= 1)
             else:  # on en répète le moins possible
@@ -266,6 +276,11 @@ class _Fixed:
                     done = m.new_bool_var("")
                     m.add(done <= used)
                     self.prio.append(done)
+        for p in periods if linked and len(acts) > 1 else ():
+            mixed = self.swaps[cls.id, p] = m.new_bool_var("")
+            for k in acts[1:]:
+                for s in sports:
+                    m.add(self.x[cls.id, p, k, s] - self.x[cls.id, p, acts[0], s] <= mixed)
 
         for p in periods:
             cold = winter.intersection(PERIODS[p])
@@ -376,9 +391,12 @@ class _Fixed:
     def extract(self, solver, index: int) -> Solution:
         plan: dict[str, dict[str, list[str]]] = {}
         chosen: dict[tuple[str, str, int], str] = {}
+        free = {q.cls.id for q in self.courses if q.free}
         for (cid, p, k, s), var in self.x.items():
             if solver.value(var):
-                plan.setdefault(cid, {}).setdefault(p, []).append(s)
+                done = plan.setdefault(cid, {}).setdefault(p, [])
+                if s not in done or cid not in free:  # le même sport à chaque cours ne s'écrit qu'une fois
+                    done.append(s)
                 chosen[cid, p, k] = s
         where = {(qi, p): pid for (qi, p, _, pid), z in self.z.items() if solver.value(z)}
         rows = self.ws.timetable.rows  # type: ignore[union-attr]
@@ -392,7 +410,7 @@ class _Fixed:
                         sportId=chosen[q.cls.id, p, q.act],
                         placements=[Placement(placeId=where[qi, p], teacherIds=[q.teacher.id])]))
         return Solution(index=index, plan=plan, weeks=self.weeks, assignments=self._merge(assignments),
-                        violations=self._violations(solver, assignments, plan))
+                        violations=self._violations(solver, assignments, chosen))
 
     @property
     def weeks(self) -> int:
@@ -402,7 +420,7 @@ class _Fixed:
         """Sans semaine A/B, une seule semaine suffit."""
         return assignments if self.weeks == 2 else [a for a in assignments if a.week == 0]
 
-    def _violations(self, solver, assignments: list[Assignment], plan: dict) -> list[Violation]:
+    def _violations(self, solver, assignments: list[Assignment], chosen: dict) -> list[Violation]:
         out = []
         names = {c.id: c.name for c in self.ws.classes}
         for (cid, p), v in self.winter.items():
@@ -412,13 +430,22 @@ class _Fixed:
                 params = {"level": names[cid], "place": ", ".join(self.places[x].name for x in pids), "period": p}
                 out.append(Violation(rule="winter_outdoor", period=p, placeId=pids[0], params=params,
                                      message=render("winter_outdoor", params)))
+        for cid, p in (key for key, v in self.swaps.items() if solver.value(v)):
+            tt = self.ws.timetable
+            when = {(q.day, q.row): self.sports[chosen[cid, p, q.act]].name for q in self.courses if q.cls.id == cid}
+            params = {"level": names[cid], "period": p, "sports": ", ".join(
+                f"{sport} ({tt.days[day]} {tt.rows[row].start})"  # type: ignore[union-attr]
+                for (day, row), sport in sorted(when.items()))}
+            out.append(Violation(rule="other_order", period=p, params=params, message=render("other_order", params)))
         if any(solver.value(v) for v in self.again):
-            for cid, by_period in plan.items():
-                chosen = [s for sids in by_period.values() for s in sids]
+            free = {q.cls.id for q in self.courses if q.free}
+            for cid, name in names.items():
+                # un autre ordre à un autre cours n'est pas une répétition : un seul cours suffit pour compter
+                done = [s for (c, _, k), s in chosen.items() if c == cid and (k == 0 or cid not in free)]
                 offered = {s for c, _, _, s in self.x if c == cid}
-                for sid in dict.fromkeys(chosen) if len(offered) >= len(chosen) else ():
-                    if chosen.count(sid) > 1:
-                        params = {"level": names[cid], "sport": self.sports[sid].name}
+                for sid in dict.fromkeys(done) if len(offered) >= len(done) else ():
+                    if done.count(sid) > 1:
+                        params = {"level": name, "sport": self.sports[sid].name}
                         out.append(Violation(rule="sport_again", params=params, message=render("sport_again", params)))
         return out
 
@@ -445,6 +472,20 @@ def _fits(ws: Workspace, **changes) -> bool:
         return False
     model.m.add(sum(model.miss.values()) == 0)
     return _solver(ws.settings.time_limit / 4).solve(model.m) in (cp_model.OPTIMAL, cp_model.FEASIBLE)
+
+
+def _other_order(ws: Workspace) -> tuple[_Fixed, cp_model.CpSolver] | None:
+    """Tout tient-il si quelques classes font leurs sports dans un autre ordre à l'un de leurs cours ? Chacune garde
+    exactement les mêmes sports dans l'année : personne n'en fait un de plus, de moins, ou deux fois."""
+    model = _Fixed(ws, swap=True)
+    swaps = sum(model.swaps.values())
+    model.m.add(sum(model.miss.values()) == 0)
+    model.m.minimize(swaps)
+    solver = _solver(ws.settings.time_limit)
+    if solver.solve(model.m) not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+        return None
+    model.m.add(swaps <= solver.value(swaps))
+    return model, solver
 
 
 def _culprit(ws: Workspace) -> list[Issue]:
@@ -536,6 +577,10 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
     if solver.solve(model.m) != cp_model.OPTIMAL:
         return SolveResult(status="infeasible", issues=issues + [issue("too_long", target_type="place")])
     blocked = _blocked(model, solver)
+    if blocked and (freer := _other_order(ws)):
+        model, solver = freer
+        missing, *costs = model.costs()
+        blocked = []
     if blocked:
         return SolveResult(status="infeasible", issues=(_culprit(ws) or _ways(ws, model, solver)) + blocked + issues)
     model.m.add(missing == 0)
@@ -576,7 +621,7 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         else:
             gaps.pop(0)
 
-    broken = sum(found[0].value(v) for v in [*model.again, *model.winter.values()])
+    broken = sum(found[0].value(v) for v in [*model.again, *model.winter.values(), *model.swaps.values()])
     if broken:
         issues = issues + [issue("relaxed", severity="warning", count=broken)]
     return SolveResult(status="relaxed" if broken else "ok", solutions=solutions, totalFound=len(solutions),
