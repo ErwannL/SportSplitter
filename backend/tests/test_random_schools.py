@@ -103,12 +103,7 @@ def broken_rules(ws: Workspace, sol: Solution) -> set[str]:
         must = [s for s in levels[level_of.get(who, who)].sport_ids if sports[s].priority and not sports[s].barrette]  # type: ignore[index]
         if not fixed and ws.settings.priority_required and not set(must) <= set(done):
             out.add("sport obligatoire absent")
-        # un ordre différent à l'un des cours reste permis : à chaque cours, les sports de l'année sont tous différents
-        swapped = any(v.rule == "other_order" for v in sol.violations)
-        each = {a.session: {b.period: b.sport_id for b in sol.assignments if (b.class_id, b.session) == (who, a.session)}
-                for a in sol.assignments if a.class_id == who}
-        lists = [list(x.values()) for x in each.values()] if swapped and not levels[level_of[who]].per_session else [done]
-        if not ws.settings.allow_repeat and any(len(set(x)) < len(x) for x in lists):
+        if not ws.settings.allow_repeat and len(set(done)) < len(done):
             out.add("sport répété")
     return out
 

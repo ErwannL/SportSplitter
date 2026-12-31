@@ -56,6 +56,8 @@ FR: dict[str, str] = {
                       "demandé pour {teachers} : tout tiendrait en barrette."),
     "priority_overload": ("Trop de classes ont cours en même temps pour que chacune fasse {sports} dans l'année : "
                           "tout tiendrait si ce n'était pas obligatoire."),
+    "one_lesson": ("Trop de classes ont besoin du même lieu en même temps. Tout tiendrait si un seul d"
+                   "e ces cours était à une autre heure, ou faisait exceptionnellement un autre sport : {lessons}."),
     "way_room": "Pour que tout tienne, il suffit d'accepter {count} classes en même temps en {sport} dans « {place} ».",
     "way_sport": "Pour que tout tienne, il suffit d'ajouter {sport} aux sports des {level}.",
     "barrette_never": ("« {sport} » : pas de barrette possible pour {classes}. Aucune autre classe qui peut en faire avec "
@@ -63,8 +65,6 @@ FR: dict[str, str] = {
     "no_teacher": "Aucun professeur disponible pour « {level} » à « {place} » ({period}).",
     "sport_shared": ("« {sport} » : ses lieux ne peuvent recevoir que {count} classe(s) de « {level} » dans l'année, "
                      "sur {need}. Les autres referont un de leurs autres sports."),
-    "other_order": ("« {level} » change l'ordre de ses sports pour que tout tienne ({period}) : {sports}. "
-                    "Elle garde les mêmes sports dans l'année."),
     "sport_again": "« {level} » fait « {sport} » plusieurs fois : les lieux de ses autres sports sont pleins.",
     "duplicate_class": "Plusieurs classes portent le même nom : {classes}.",
     "class_no_lesson": "Aucun professeur n'a cours avec : {classes}. Ces classes ne sont pas dans le planning.",
@@ -127,6 +127,8 @@ EN: dict[str, str] = {
                       "would fit if paired."),
     "priority_overload": ("Too many classes have lessons at the same time for each of them to do {sports} in the "
                           "year: everything would fit if it were not mandatory."),
+    "one_lesson": ("Too many classes need the same place at the same time. Everything would fit if"
+                   " just one of these lessons were at another hour, or exceptionally did another sport: {lessons}."),
     "way_room": "Everything fits if “{place}” takes {count} classes at once for {sport}.",
     "way_sport": "Everything fits if {sport} is added to the sports of {level}.",
     "barrette_never": ("“{sport}”: no pairing possible for {classes}. No other class that could join them has a lesson "
@@ -134,8 +136,6 @@ EN: dict[str, str] = {
     "no_teacher": "No teacher available for “{level}” at “{place}” ({period}).",
     "sport_shared": ("“{sport}”: its places can only take {count} class(es) of “{level}” in the year, out of {need}. "
                      "The others will do one of their other sports again."),
-    "other_order": ("“{level}” swaps the order of its sports so that everything fits ({period}): {sports}. "
-                    "It keeps the same sports in the year."),
     "sport_again": "“{level}” does “{sport}” several times: the places of its other sports are full.",
     "duplicate_class": "Several classes have the same name: {classes}.",
     "class_no_lesson": "No teacher has a lesson with: {classes}. These classes are not in the planning.",

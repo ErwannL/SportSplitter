@@ -9,7 +9,7 @@ from collections import Counter
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from app import fixed, messages, teachers_io
+from app import fixed, teachers_io
 from app.debug import summary
 from app.excel_io import export_solutions, parse_timetable, sheet_name, teacher_template
 from app.fixed import courses
@@ -881,23 +881,14 @@ def test_pairing_is_written_and_impossible_ones_are_named():
     assert sorted(shown) == ["S\navec a", "S\navec b"]
 
 
-def _three_in_a_ring(**settings):
-    """Trois classes, deux sports, une seule place par sport : chacune croise les deux autres à un cours différent."""
-    return small({"X": [at("a"), at("a", day="J1")], "Y": [at("b"), at("b", start=540, end=600)],
-                  "Z": [at("c", start=540, end=600), at("c", day="J1")]}, {"a": "5e", "b": "5e", "c": "5e"},
-                 [place("gym", FREE), place("salle", FREE)], [sport("s", ["gym"]), sport("t", ["salle"], priority=True)],
-                 lv=[level("5e", ["s", "t"], mode="semestre")], **settings)
-
-
-def test_one_class_changes_the_order_rather_than_adding_a_sport():
-    res = solve(_three_in_a_ring(allowRepeat=False))
-    assert res.status == "relaxed" and not any(i.severity == "error" for i in res.issues)
-    for sol in res.solutions:
-        swaps = [v for v in sol.violations if v.rule == "other_order"]
-        assert len(swaps) == 2 and len({v.params["level"] for v in swaps}) == 1  # une seule classe échange deux sports
-        done: dict = {}
-        for a in sol.assignments:
-            done.setdefault((a.class_id, a.session), []).append(a.sport_id)
-        assert len(done) == 6 and all(sorted(x) == ["s", "t"] for x in done.values())  # personne n'en perd ni n'en refait
-    assert "S (" in swaps[0].message and "T (" in swaps[0].message
-    assert "swaps the order" in messages.render("other_order", swaps[0].params, "en")
+def test_the_lessons_in_the_way_are_named():
+    # trois classes, deux sports, une place par sport : chacune croise les deux autres, l'une d'elles est de trop
+    ws = small({"X": [at("a"), at("a", day="J1")], "Y": [at("b"), at("b", start=540, end=600)],
+                "Z": [at("c", start=540, end=600), at("c", day="J1")]}, {"a": "5e", "b": "5e", "c": "5e"},
+               [place("gym", FREE), place("salle", FREE)], [sport("s", ["gym"]), sport("t", ["salle"])],
+               lv=[level("5e", ["s", "t"], mode="semestre")], allowRepeat=False)
+    said = [i.params["lessons"] for i in solve(ws).issues if i.code == "one_lesson"]
+    assert len(said) == 1 and said[0].count("(") == 6  # n'importe lequel des six cours débloque tout
+    ws.classes.append(SchoolClass(id="d", name="d", levelId="5e"))
+    ws.teachers.append(Teacher(id="T", name="T", lessons=[at("d"), at("d", day="J1"), at("d", start=540, end=600)]))
+    assert not any(i.code == "one_lesson" for i in solve(ws).issues)  # trop de monde partout : un cours ne suffit pas
