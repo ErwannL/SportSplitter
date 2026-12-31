@@ -15,6 +15,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 from dataclasses import dataclass
+from itertools import combinations
 
 from ortools.sat.python import cp_model
 
@@ -460,12 +461,52 @@ def _culprit(ws: Workspace) -> list[Issue]:
     return []
 
 
+def _near(model: _Fixed, solver) -> set[str]:
+    """La classe bloquée et celles qu'elle croise."""
+    stuck = {model.courses[qi].cls.id for (qi, _), var in model.miss.items() if solver.value(var)}
+    mine = [q for q in model.courses if q.cls.id in stuck]
+    return {q.cls.id for q in model.courses if any(q.meets(o) for o in mine)}
+
+
+def _exchanges(ws: Workspace, model: _Fixed, solver) -> list[Issue]:
+    """Deux cours du même professeur à échanger pour que tout tienne : il garde les mêmes heures. Essayé pour de vrai,
+    en commençant par les échanges qui touchent le moins de classes. Au plus un par professeur, et trois en tout."""
+    near, names, tt = _near(model, solver), {c.id: c.name for c in ws.classes}, ws.timetable
+    tries = []
+    for t in ws.teachers:
+        slots: dict[tuple, list[Lesson]] = {}
+        for x in t.lessons:
+            slots.setdefault((x.day, x.start, x.end), []).append(x)
+        for a, b in combinations(slots, 2):
+            one, two = ({c for x in slots[k] for c in x.class_ids} for k in (a, b))
+            if (one | two) & near and a[2] - a[1] == b[2] - b[1]:
+                tries.append((len(one ^ two), len(one | two), len(tries), t, slots, a, b))
+    out: list[Issue] = []
+    deadline = time.monotonic() + ws.settings.time_limit / 2
+    for *_, t, slots, a, b in sorted(tries, key=lambda x: x[:3]):
+        if len(out) == 3 or time.monotonic() > deadline:
+            break
+        if any(i.target == t.id for i in out):
+            continue
+        move = {id(x): new for old, new in ((a, b), (b, a)) for x in slots[old]}
+        lessons = [x.model_copy(update=dict(zip(("day", "start", "end"), move[id(x)], strict=True))) if id(x) in move else x
+                   for x in t.lessons]
+        changed = [x.model_copy(update={"lessons": lessons}) if x is t else x for x in ws.teachers]
+        after = courses(ws.model_copy(update={"teachers": changed}))
+        if any(q.cls.id == o.cls.id and q.meets(o) for q, o in combinations(after, 2)) or not _fits(ws, teachers=changed):
+            continue  # une classe aurait deux cours à la fois, ou ça ne suffit pas
+        said = []
+        for key in (a, b):
+            day, row, _, _ = lesson_rows(ws.timetable, slots[key][0])  # type: ignore[misc]
+            said.append(f"{'/'.join(names[c] for x in slots[key] for c in x.class_ids)} ({tt.days[day]} {tt.rows[row].start})")  # type: ignore[union-attr]
+        out.append(issue("exchange", target=t.id, target_type="teacher", teacher=t.name, first=said[0], second=said[1]))
+    return out
+
+
 def _one_lesson(ws: Workspace, model: _Fixed, solver) -> list[Issue]:
     """Les cours qui coincent : si un seul d'entre eux n'était pas là, tout tiendrait. Essayé pour de vrai, parmi les
     cours de la classe bloquée et des classes qu'elle croise."""
-    stuck = {model.courses[qi].cls.id for (qi, _), var in model.miss.items() if solver.value(var)}
-    mine = [q for q in model.courses if q.cls.id in stuck]
-    near = {q.cls.id for q in model.courses if any(q.meets(o) for o in mine)}
+    near = _near(model, solver)
     tt, found, seen = ws.timetable, [], set()
     deadline = time.monotonic() + ws.settings.time_limit / 2
     for q in model.courses:
@@ -557,7 +598,8 @@ def solve_fixed(ws: Workspace, issues: list[Issue]) -> SolveResult:
         return SolveResult(status="infeasible", issues=issues + [issue("too_long", target_type="place")])
     blocked = _blocked(model, solver)
     if blocked:
-        return SolveResult(status="infeasible", issues=(_culprit(ws) or _one_lesson(ws, model, solver) + _ways(ws, model, solver)) + blocked + issues)
+        return SolveResult(status="infeasible", issues=(
+            _culprit(ws) or (_exchanges(ws, model, solver) or _one_lesson(ws, model, solver)) + _ways(ws, model, solver)) + blocked + issues)
     model.m.add(missing == 0)
 
     # poids : une règle ne cède jamais au profit d'une règle moins importante

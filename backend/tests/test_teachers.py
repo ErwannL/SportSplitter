@@ -892,3 +892,22 @@ def test_the_lessons_in_the_way_are_named():
     ws.classes.append(SchoolClass(id="d", name="d", levelId="5e"))
     ws.teachers.append(Teacher(id="T", name="T", lessons=[at("d"), at("d", day="J1"), at("d", start=540, end=600)]))
     assert not any(i.code == "one_lesson" for i in solve(ws).issues)  # trop de monde partout : un cours ne suffit pas
+
+
+def test_two_lessons_to_exchange_are_proposed(monkeypatch):
+    # a, b et c se croisent toutes ; si « a » prend l'heure de « d », il reste une chaîne, et deux sports suffisent
+    ws = small({"X": [at("a"), at("a", day="J1"), at("d", day="J1", start=540, end=600)],
+                "Y": [at("b"), at("b", start=540, end=600)], "Z": [at("c", start=540, end=600), at("c", day="J1")]},
+               {x: "5e" for x in "abcd"}, [place("gym", FREE), place("salle", FREE)], [sport("s", ["gym"]), sport("t", ["salle"])],
+               lv=[level("5e", ["s", "t"], mode="semestre")], allowRepeat=False)
+    res = solve(ws)
+    said = [i.params for i in res.issues if i.code == "exchange"]
+    assert res.status == "infeasible" and len({x["teacher"] for x in said}) == len(said) >= 1  # un seul par professeur
+    assert ("a (J0 8h00)", "d (J1 9h00)") in [(x["first"], x["second"]) for x in said]
+    before = ws.teachers[0].lessons
+    ws.teachers[0].lessons = [at("d"), at("a", day="J1"), at("a", day="J1", start=540, end=600)]
+    assert solve(ws).status in ("ok", "relaxed")  # l'échange proposé débloque vraiment tout
+    ws.teachers[0].lessons = before
+    monkeypatch.setattr(fixed, "_exchanges", lambda ws, model, solver, real=fixed._exchanges: real(
+        ws.model_copy(update={"settings": ws.settings.model_copy(update={"time_limit": -1})}), model, solver))
+    assert not any(i.code == "exchange" for i in solve(ws).issues)  # plus le temps d'essayer

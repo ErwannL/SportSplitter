@@ -58,6 +58,7 @@ FR: dict[str, str] = {
                           "tout tiendrait si ce n'était pas obligatoire."),
     "one_lesson": ("Trop de classes ont besoin du même lieu en même temps. Tout tiendrait si un seul d"
                    "e ces cours était à une autre heure, ou faisait exceptionnellement un autre sport : {lessons}."),
+    "exchange": "Pour que tout tienne, il suffit d'échanger deux cours de {teacher} : {first} et {second}.",
     "way_room": "Pour que tout tienne, il suffit d'accepter {count} classes en même temps en {sport} dans « {place} ».",
     "way_sport": "Pour que tout tienne, il suffit d'ajouter {sport} aux sports des {level}.",
     "barrette_never": ("« {sport} » : pas de barrette possible pour {classes}. Aucune autre classe qui peut en faire avec "
@@ -129,6 +130,7 @@ EN: dict[str, str] = {
                           "year: everything would fit if it were not mandatory."),
     "one_lesson": ("Too many classes need the same place at the same time. Everything would fit if"
                    " just one of these lessons were at another hour, or exceptionally did another sport: {lessons}."),
+    "exchange": "Everything fits if two lessons of {teacher} swap hours: {first} and {second}.",
     "way_room": "Everything fits if “{place}” takes {count} classes at once for {sport}.",
     "way_sport": "Everything fits if {sport} is added to the sports of {level}.",
     "barrette_never": ("“{sport}”: no pairing possible for {classes}. No other class that could join them has a lesson "
