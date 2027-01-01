@@ -56,9 +56,7 @@ FR: dict[str, str] = {
                       "demandé pour {teachers} : tout tiendrait en barrette."),
     "priority_overload": ("Trop de classes ont cours en même temps pour que chacune fasse {sports} dans l'année : "
                           "tout tiendrait si ce n'était pas obligatoire."),
-    "one_lesson": ("Trop de classes ont besoin du même lieu en même temps. Tout tiendrait si un seul d"
-                   "e ces cours était à une autre heure, ou faisait exceptionnellement un autre sport : {lessons}."),
-    "exchange": "Pour que tout tienne, il suffit d'échanger deux cours de {teacher} : {first} et {second}.",
+    "other_sport": "* « {level} » fait {sport} au lieu de {usual} le {day} à {time} ({period}), dans « {place} » : aucun lieu libre pour {usual} à cette heure.",
     "way_room": "Pour que tout tienne, il suffit d'accepter {count} classes en même temps en {sport} dans « {place} ».",
     "way_sport": "Pour que tout tienne, il suffit d'ajouter {sport} aux sports des {level}.",
     "barrette_never": ("« {sport} » : pas de barrette possible pour {classes}. Aucune autre classe qui peut en faire avec "
@@ -128,9 +126,7 @@ EN: dict[str, str] = {
                       "would fit if paired."),
     "priority_overload": ("Too many classes have lessons at the same time for each of them to do {sports} in the "
                           "year: everything would fit if it were not mandatory."),
-    "one_lesson": ("Too many classes need the same place at the same time. Everything would fit if"
-                   " just one of these lessons were at another hour, or exceptionally did another sport: {lessons}."),
-    "exchange": "Everything fits if two lessons of {teacher} swap hours: {first} and {second}.",
+    "other_sport": "* “{level}” does {sport} instead of {usual} on {day} at {time} ({period}), in “{place}”: no free place for {usual} at that time.",
     "way_room": "Everything fits if “{place}” takes {count} classes at once for {sport}.",
     "way_sport": "Everything fits if {sport} is added to the sports of {level}.",
     "barrette_never": ("“{sport}”: no pairing possible for {classes}. No other class that could join them has a lesson "

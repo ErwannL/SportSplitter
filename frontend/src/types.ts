@@ -156,6 +156,8 @@ export interface Assignment {
   classId?: string | null;
   period: Period;
   sportId: string;
+  /** sport de la période, quand ce cours fait exceptionnellement autre chose */
+  insteadOf?: string | null;
   placements: Placement[];
   session: number;
   week: number;

@@ -70,7 +70,7 @@ def year_table(ws: Workspace, sol: Solution, segment: str | None = None, teacher
                     c.classes[a.week].append(name)
                 key = a.week, periods.index(a.period)
                 known = c.lines[key][2] if key in c.lines else set()
-                c.lines[key] = (sports[a.sport_id], places[pl.place_id], known | others(a, pl))
+                c.lines[key] = (sports[a.sport_id] + (" *" if a.instead_of else ""), places[pl.place_id], known | others(a, pl))
 
     lanes = [0] * len(ws.timetable.days)  # type: ignore[union-attr]
     blocks = []

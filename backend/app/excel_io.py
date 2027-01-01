@@ -213,7 +213,7 @@ def rows_of(ws: Workspace, sol: Solution, segment: str, week: int = 0) -> list[d
             continue
         for pl in a.placements:
             place = places[pl.place_id]
-            out.append({"day": a.day, "row": a.row, "span": a.span, "sport": sports[a.sport_id],
+            out.append({"day": a.day, "row": a.row, "span": a.span, "sport": sports[a.sport_id] + (" *" if a.instead_of else ""),
                         "class": classes[a.class_id] if a.class_id else levels[a.level_id],
                         "place": place.name, "color": place.color, "teacher_ids": pl.teacher_ids,
                         "teacher": ", ".join(teachers[t] for t in pl.teacher_ids)})

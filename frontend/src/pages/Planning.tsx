@@ -22,6 +22,7 @@ import { isOptional, STEPS as PAGES } from "../lib/steps";
 import { lessonsAt } from "../lib/teachers";
 import { MODE_PERIODS, PERIODS, SEGMENT_HINT, SEGMENTS } from "../lib/periods";
 import { isReady, readiness, targetLink } from "../lib/readiness";
+import { starred } from "../lib/year";
 import { useStore } from "../store";
 import type { Cell, Segment, Solution, Workspace } from "../types";
 
@@ -313,7 +314,7 @@ export function slotItems(ws: Workspace, sol: Solution, seg: Segment, week: numb
       out.push({
         level: (a.classId && classes.get(a.classId)?.name) || lv.name,
         teacher: ids.map((id) => teachers.get(id)?.name ?? "?").join(", "),
-        sport: sports.get(a.sportId)?.name ?? "?",
+        sport: starred(a, sports.get(a.sportId)?.name ?? "?"),
         place: pl?.name ?? "?",
         color: pl?.color ?? "#94a3b8",
         outdoor: !!pl?.outdoor,

@@ -34,6 +34,10 @@ describe("toute l'année sur un tableau", () => {
     expect(cells({ kind: "class", id: "l6" })).toEqual(["Bob 6e Foot"]);
     expect(cells({ kind: "place", id: "nope" })).toEqual([]);
   });
+  it("marque d'une étoile le cours qui fait exceptionnellement un autre sport", () => {
+    const [block] = yearTable(fixedWs(), sol([at("a", ["t1"], { insteadOf: "s2" })])).blocks;
+    expect(block.cells.get("0-0")!.lines[0][0].sport).toBe("Foot *");
+  });
   it("semaines A et B : deux moitiés quand elles diffèrent", () => {
     const ws = fixedWs();
     setWs(ws);

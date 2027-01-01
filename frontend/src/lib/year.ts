@@ -66,7 +66,7 @@ export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYON
         const line = (c.lines[a.week] ??= []);
         const i = periods.indexOf(a.period);
         const pals = [...new Set([...(line[i]?.pals ?? []), ...partners(a, p.placeId, id)])].sort();
-        line[i] = { sport: sports.get(a.sportId) ?? "?", place, pals };
+        line[i] = { sport: starred(a, sports.get(a.sportId) ?? "?"), place, pals };
       }
     }
   }
@@ -91,6 +91,9 @@ export function yearTable(ws: Workspace, sol: Solution, filter: Filter = EVERYON
   });
   return { lanes, blocks };
 }
+
+/** « * » : ce cours fait exceptionnellement un autre sport que celui de la période. */
+export const starred = (a: Assignment, sport: string) => (a.insteadOf ? `${sport} *` : sport);
 
 /** Semaine A / semaine B : « 4F/4D », « /3C » (semaine B seulement), ou une seule fois si c'est pareil. */
 export const byWeek = (values: string[]) => (new Set(values).size === 1 ? values[0] : values.join("/"));

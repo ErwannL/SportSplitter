@@ -252,6 +252,7 @@ class Assignment(Camel):
     minutes: int = 0
     period: str
     sport_id: str = Field(alias="sportId")
+    instead_of: str | None = Field(None, alias="insteadOf")  # sport de la période, quand ce cours fait exceptionnellement autre chose
     placements: list[Placement]
 
 

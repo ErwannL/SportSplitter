@@ -258,7 +258,7 @@ describe("PlanningPage : résultats", () => {
     setWs(ws);
     useStore.setState({ result: result() });
     renderAt(<PlanningPage />);
-    expect(screen.queryByText(/meilleurs compromis/)).toBeNull();
+    expect(screen.queryByText(/meilleurs plannings possibles/)).toBeNull();
     expect(screen.queryByText("extérieur")).toBeNull();
   });
 });

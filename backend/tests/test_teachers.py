@@ -11,7 +11,7 @@ from openpyxl import Workbook, load_workbook
 
 from app import fixed, teachers_io
 from app.debug import summary
-from app.excel_io import export_solutions, parse_timetable, sheet_name, teacher_template
+from app.excel_io import export_solutions, parse_timetable, rows_of, sheet_name, teacher_template
 from app.fixed import courses
 from app.grid import day_index, day_key, lesson_rows
 from app.schemas import (
@@ -881,33 +881,27 @@ def test_pairing_is_written_and_impossible_ones_are_named():
     assert sorted(shown) == ["S\navec a", "S\navec b"]
 
 
-def test_the_lessons_in_the_way_are_named():
-    # trois classes, deux sports, une place par sport : chacune croise les deux autres, l'une d'elles est de trop
+def test_a_lesson_without_any_place_does_another_sport_of_its_level():
+    # trois classes, deux sports, une place par sport : chacune croise les deux autres, un cours par semestre est de
+    # trop. Les horaires ne bougent pas : ce seul cours fait l'autre sport de son niveau.
     ws = small({"X": [at("a"), at("a", day="J1")], "Y": [at("b"), at("b", start=540, end=600)],
-                "Z": [at("c", start=540, end=600), at("c", day="J1")]}, {"a": "5e", "b": "5e", "c": "5e"},
-               [place("gym", FREE), place("salle", FREE)], [sport("s", ["gym"]), sport("t", ["salle"])],
-               lv=[level("5e", ["s", "t"], mode="semestre")], allowRepeat=False)
-    said = [i.params["lessons"] for i in solve(ws).issues if i.code == "one_lesson"]
-    assert len(said) == 1 and said[0].count("(") == 6  # n'importe lequel des six cours débloque tout
-    ws.classes.append(SchoolClass(id="d", name="d", levelId="5e"))
-    ws.teachers.append(Teacher(id="T", name="T", lessons=[at("d"), at("d", day="J1"), at("d", start=540, end=600)]))
-    assert not any(i.code == "one_lesson" for i in solve(ws).issues)  # trop de monde partout : un cours ne suffit pas
-
-
-def test_two_lessons_to_exchange_are_proposed(monkeypatch):
-    # a, b et c se croisent toutes ; si « a » prend l'heure de « d », il reste une chaîne, et deux sports suffisent
-    ws = small({"X": [at("a"), at("a", day="J1"), at("d", day="J1", start=540, end=600)],
-                "Y": [at("b"), at("b", start=540, end=600)], "Z": [at("c", start=540, end=600), at("c", day="J1")]},
-               {x: "5e" for x in "abcd"}, [place("gym", FREE), place("salle", FREE)], [sport("s", ["gym"]), sport("t", ["salle"])],
-               lv=[level("5e", ["s", "t"], mode="semestre")], allowRepeat=False)
+                "Z": [at("c", start=540, end=600), at("c", day="J1")]}, {"a": "5e", "b": "5e", "c": "5e", **dict.fromkeys("defg", "4e")},
+               [place("gym", FREE), place("salle", FREE), place("stade", FREE, capacity=4)],
+               [sport("s", ["gym"]), sport("t", ["salle"]), sport("u", ["stade"]), sport("v", ["stade"])],
+               lv=[level("5e", ["s", "t"], mode="semestre"), level("4e", ["u", "v"], mode="semestre")], allowRepeat=False)
+    assert solve(ws).status == "infeasible"  # un cours sur six : trop pour une exception, les données sont à revoir
+    ws.teachers += [Teacher(id=c, name=c, lessons=[at(c, day=d, start=h, end=h + 60) for d in ("J0", "J1") for h in (480, 540)])
+                    for c in "defg"]
     res = solve(ws)
-    said = [i.params for i in res.issues if i.code == "exchange"]
-    assert res.status == "infeasible" and len({x["teacher"] for x in said}) == len(said) >= 1  # un seul par professeur
-    assert ("a (J0 8h00)", "d (J1 9h00)") in [(x["first"], x["second"]) for x in said]
-    before = ws.teachers[0].lessons
-    ws.teachers[0].lessons = [at("d"), at("a", day="J1"), at("a", day="J1", start=540, end=600)]
-    assert solve(ws).status in ("ok", "relaxed")  # l'échange proposé débloque vraiment tout
-    ws.teachers[0].lessons = before
-    monkeypatch.setattr(fixed, "_exchanges", lambda ws, model, solver, real=fixed._exchanges: real(
-        ws.model_copy(update={"settings": ws.settings.model_copy(update={"time_limit": -1})}), model, solver))
-    assert not any(i.code == "exchange" for i in solve(ws).issues)  # plus le temps d'essayer
+    assert res.status == "relaxed"
+    for sol in res.solutions:
+        odd = [a for a in sol.assignments if a.instead_of]
+        assert sorted(a.period for a in odd) == ["S1", "S2"]
+        assert all({a.sport_id, a.instead_of} == {"s", "t"} for a in odd)
+        said = [v for v in sol.violations if v.rule == "other_sport"]
+        assert len(said) == len(odd) and said[0].message.startswith("* «")
+        assert all(sorted(x for p in by.values() for x in p) in (["s", "t"], ["u", "v"]) for by in sol.plan.values())
+    first = res.solutions[0]
+    assert any(x["sport"].endswith(" *") for seg in ("Q1", "Q3") for x in rows_of(ws, first, seg))
+    table = [c for _, cells in year_table(ws, first)[1] for _, c in cells.values()]
+    assert sum(line[0].endswith(" *") for c in table for line in c.lines.values()) == 2
