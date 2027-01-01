@@ -905,3 +905,26 @@ def test_a_lesson_without_any_place_does_another_sport_of_its_level():
     assert any(x["sport"].endswith(" *") for seg in ("Q1", "Q3") for x in rows_of(ws, first, seg))
     table = [c for _, cells in year_table(ws, first)[1] for _, c in cells.values()]
     assert sum(line[0].endswith(" *") for c in table for line in c.lines.values()) == 2
+
+
+@pytest.mark.parametrize(("backup", "barrette", "expected"), [
+    ("w", False, {("s", "w"), ("t", "w")}),  # le sport choisi, même s'il n'est pas au programme du niveau
+    ("w", True, {("s", "t"), ("t", "s")}),  # une barrette ne dépanne pas une classe seule
+    ("gone", False, {("s", "t"), ("t", "s")}),
+])
+def test_the_chosen_sport_replaces_the_one_without_room(backup, barrette, expected):
+    ws = small({"X": [at("a"), at("a", day="J1")], "Y": [at("b"), at("b", start=540, end=600)],
+                "Z": [at("c", start=540, end=600), at("c", day="J1")],
+                **{c: [at(c, day=d, start=h, end=h + 60) for d in ("J0", "J1") for h in (480, 540)] for c in "defg"}},
+               {"a": "5e", "b": "5e", "c": "5e", **dict.fromkeys("defg", "4e")},
+               [place("gym", FREE), place("salle", FREE), place("stade", FREE, capacity=4), place("annexe", FREE)],
+               [sport("s", ["gym"], backupId=backup), sport("t", ["salle"], backupId=backup), sport("u", ["stade"]),
+                sport("v", ["stade"]), sport("w", ["annexe"], barrette=barrette)],
+               lv=[level("5e", ["s", "t"], mode="semestre"), level("4e", ["u", "v"], mode="semestre")], allowRepeat=False)
+    res = solve(ws)
+    assert res.status == "relaxed"
+    for sol in res.solutions:
+        odd = {(a.instead_of, a.sport_id) for a in sol.assignments if a.instead_of}
+        assert odd and odd <= expected
+        assert {v.sport_id for v in sol.violations if v.rule == "other_sport"} == {x for x, _ in odd}
+        assert all(sorted(x for p in by.values() for x in p) in (["s", "t"], ["u", "v"]) for by in sol.plan.values())

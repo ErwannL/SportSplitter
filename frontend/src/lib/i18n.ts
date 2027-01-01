@@ -156,6 +156,10 @@ const fr = {
   "sports.prio": "PRIO",
   "sports.winterOk": "Dehors, même en hiver",
   "sports.winterOkHint": "Ce sport peut se faire dehors toute l'année",
+  "sports.backup": "S'il n'y a plus de place",
+  "sports.backupHint": "Si un cours n'a plus de lieu libre pour ce sport, la classe y fait à la place :",
+  "sports.backupAuto": "Un autre sport de son niveau",
+  "result.chooseBackup": "Choisir le sport de remplacement",
   "sports.ext": "DEHORS",
 
   // lieux
@@ -645,6 +649,10 @@ const en: Record<Key, string> = {
   "sports.prio": "PRIO",
   "sports.winterOk": "Outside, even in winter",
   "sports.winterOkHint": "This sport can be done outside all year",
+  "sports.backup": "If there is no room left",
+  "sports.backupHint": "If a lesson has no free place for this sport, the class does instead:",
+  "sports.backupAuto": "Another sport of its level",
+  "result.chooseBackup": "Choose the replacement sport",
   "sports.ext": "OUTSIDE",
 
   "places.title": "Places",

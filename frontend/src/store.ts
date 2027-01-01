@@ -436,7 +436,7 @@ export const useStore = create<State>((set, get) => {
     removeSport: (id) =>
       mutate((ws) => ({
         ...ws,
-        sports: ws.sports.filter((s) => s.id !== id),
+        sports: ws.sports.filter((s) => s.id !== id).map((s) => (s.backupId === id ? { ...s, backupId: null } : s)),
         levels: ws.levels.map((l) => ({ ...l, sportIds: l.sportIds.filter((s) => s !== id) })),
         teachers: ws.teachers.map((x) => ({ ...x, soloSportIds: (x.soloSportIds ?? []).filter((s) => s !== id) })),
         places: ws.places.map((p) => ({ ...p, sportCapacity: Object.fromEntries(Object.entries(p.sportCapacity ?? {}).filter(([s]) => s !== id)) })),

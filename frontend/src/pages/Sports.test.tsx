@@ -75,4 +75,20 @@ describe("SportsPage", () => {
     await userEvent.click(screen.getByText("Barrette"));
     expect(screen.getByText(/seule à ses heures y va seule/)).toBeInTheDocument();
   });
+  it("sport de remplacement : choisi, retiré, oublié avec le sport supprimé", async () => {
+    const w = readyWs();
+    w.preferences.scheduling = "fixed";
+    w.sports = [{ ...w.sports[0], name: "Bad" }, { ...w.sports[0], id: "tt", name: "Ping" }, { ...w.sports[0], id: "co", name: "Orientation", barrette: true }];
+    setWs(w);
+    renderAt(<SportsPage />, "/sports");
+    const pick = screen.getAllByLabelText(/S'il n'y a plus de place/)[0];
+    expect(within(pick).getAllByRole("option").map((o) => o.textContent)).toEqual(["Un autre sport de son niveau", "Ping"]); // ni lui-même, ni une barrette
+    await userEvent.selectOptions(pick, "Ping");
+    expect(ws().sports[0].backupId).toBe("tt");
+    await userEvent.selectOptions(pick, "");
+    expect(ws().sports[0].backupId).toBeNull();
+    await userEvent.selectOptions(pick, "Ping");
+    act(() => useStore.getState().removeSport("tt"));
+    expect(ws().sports[0].backupId).toBeNull();
+  });
 });

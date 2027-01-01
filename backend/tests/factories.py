@@ -47,8 +47,8 @@ def classes(ws: Workspace, lid: str, count: int) -> Workspace:
     return ws
 
 
-def sport(sid, places, priority=False, barrette=False, mixed=False) -> Sport:
-    return Sport(id=sid, name=sid.capitalize(), priority=priority, barrette=barrette, barretteMixed=mixed, placeIds=places)
+def sport(sid, places, priority=False, barrette=False, mixed=False, **more) -> Sport:
+    return Sport(id=sid, name=sid.capitalize(), priority=priority, barrette=barrette, barretteMixed=mixed, placeIds=places, **more)
 
 
 def workspace(tt, levels, sports, places, **settings) -> Workspace:

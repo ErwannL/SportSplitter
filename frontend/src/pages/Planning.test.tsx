@@ -264,6 +264,15 @@ describe("PlanningPage : résultats", () => {
 });
 
 describe("PlanningPage : avertissements du résultat", () => {
+  it("un cours qui fait un autre sport : lien vers le réglage du sport", () => {
+    const r = result({ status: "relaxed" });
+    r.solutions[0].violations = [{ rule: "other_sport", message: "m", sportId: "s1", params: { level: "3B", sport: "Ping", usual: "Bad", day: "Lundi", time: "8h", period: "P4", place: "Salle" } }];
+    setWs(readyWs());
+    act(() => useStore.setState({ result: r }));
+    renderAt(<PlanningPage />, "/");
+    expect(screen.getByText(/« 3B » fait Ping au lieu de Bad/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choisir le sport de remplacement" })).toHaveAttribute("href", "/sports?focus=s1");
+  });
   it("liste les sports ignorés avec leur solution, sans l'avertissement « relaxed »", () => {
     setWs(readyWs());
     useStore.setState({

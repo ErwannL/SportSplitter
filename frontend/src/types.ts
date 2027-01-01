@@ -82,6 +82,8 @@ export interface Sport {
   winterOk?: boolean;
   /** par ordre de préférence */
   placeIds: string[];
+  /** sport fait à un cours qui n'a plus de lieu libre pour celui-ci (vide = un autre sport du niveau) */
+  backupId?: string | null;
   /** qui encadre ce sport, jour par jour */
   teachersByDay?: DayTeachersMap;
 }
@@ -174,6 +176,8 @@ export interface Violation {
   levelId?: string | null;
   period?: Period | null;
   placeId?: string | null;
+  /** sport à régler pour changer ça */
+  sportId?: string | null;
 }
 
 export interface Solution {

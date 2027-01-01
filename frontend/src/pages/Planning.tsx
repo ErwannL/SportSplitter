@@ -426,7 +426,12 @@ function ResultView() {
             <b>{t("result.relaxed")}</b> {t("result.relaxedHint")}
             <ul className="mt-1 list-disc pl-5">
               {sol.violations.map((v, i) => (
-                <li key={i}>{translateCode(lang, v.rule, v.params, v.message)}</li>
+                <li key={i}>
+                  {translateCode(lang, v.rule, v.params, v.message)}
+                  {v.rule === "other_sport" && (
+                    <Link to={`/sports?focus=${v.sportId}`} className="ml-1 font-semibold underline">{t("result.chooseBackup")}</Link>
+                  )}
+                </li>
               ))}
             </ul>
           </div>

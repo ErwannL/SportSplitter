@@ -149,6 +149,8 @@ class Sport(Camel):
     winter_ok: bool = Field(False, alias="winterOk")
     # par ordre de préférence : le premier dès qu'il est libre
     place_ids: list[str] = Field(default_factory=list, alias="placeIds")
+    # horaires fixés : sport fait à un cours qui n'a plus de lieu libre pour celui-ci (vide = un autre du niveau)
+    backup_id: str | None = Field(None, alias="backupId")
     # jour -> professeurs qui encadrent ce sport ce jour-là (jour absent ou vide = tous)
     teachers_by_day: dict[str, list[str]] = Field(default_factory=dict, alias="teachersByDay")
 
@@ -266,6 +268,7 @@ class Violation(Camel):
     level_id: str | None = Field(None, alias="levelId")
     period: str | None = None
     place_id: str | None = Field(None, alias="placeId")
+    sport_id: str | None = Field(None, alias="sportId")
 
 
 class Solution(Camel):

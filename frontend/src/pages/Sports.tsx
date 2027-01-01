@@ -135,6 +135,22 @@ export function SportsPage() {
                     <Checkbox label={t("sports.winterOk")} hint={t("sports.winterOkHint")} checked={!!sp.winterOk} onChange={(winterOk) => s.updateSport(sp.id, { winterOk })} />
                   </div>
                 )}
+                {ws.preferences.scheduling === "fixed" && (
+                  <label className="flex flex-col gap-1.5 px-1 text-xs text-slate-500">
+                    <span className="font-semibold text-slate-700">{t("sports.backup")}</span>
+                    {t("sports.backupHint")}
+                    <select
+                      value={sp.backupId ?? ""}
+                      onChange={(e) => s.updateSport(sp.id, { backupId: e.target.value || null })}
+                      className="h-9 w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-2 text-sm font-medium text-slate-700"
+                    >
+                      <option value="">{t("sports.backupAuto")}</option>
+                      {ws.sports.filter((x) => x.id !== sp.id && !x.barrette).map((x) => (
+                        <option key={x.id} value={x.id}>{x.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <DayTeachers value={sp.teachersByDay} hint={t("days.sportHint")} onChange={(teachersByDay) => s.updateSport(sp.id, { teachersByDay })} />
                 <div className="mt-auto flex flex-wrap gap-1 pt-2">
                   {levels.length ? (

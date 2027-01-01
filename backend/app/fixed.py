@@ -113,6 +113,7 @@ class _Fixed:
         self.z: dict[tuple[int, str, str, str], cp_model.IntVar] = {}
         self.miss: dict[tuple[int, str], cp_model.IntVar] = {}
         self.other: dict[tuple[int, str], cp_model.IntVar] = {}  # ce cours fait exceptionnellement un autre sport
+        self.free: dict[tuple[int, str], cp_model.IntVar] = {}  # … sans suivre le remplacement choisi pour ce sport
         self.winter: dict[tuple[str, str], cp_model.IntVar] = {}
         self.again: list = []  # sports refaits alors que le niveau en a assez : ses autres lieux sont pleins
         self.repeats: list = []  # répétitions inévitables : moins de sports que de périodes
@@ -213,13 +214,23 @@ class _Fixed:
                     for c in self.ws.timetable.cells), default=0)  # type: ignore[union-attr]
         return "barrette_capacity" if room < self.ws.settings.barrette_min_groups else "sport_unusable"
 
+    def _backups(self, level: Level) -> dict[str, list[str]]:
+        """Sport de remplacement -> sports de ce niveau qu'il remplace. Une barrette ne dépanne pas une classe seule."""
+        out: dict[str, list[str]] = {}
+        for sid in dict.fromkeys(level.sport_ids):
+            other = self.sports.get(self.sports[sid].backup_id or "") if sid in self.sports else None
+            if other and other.id != sid and not other.barrette:
+                out.setdefault(other.id, []).append(sid)
+        return out
+
     def _class(self, mine: list[tuple[int, Course]], winter: set[str], ignored: dict) -> None:
         m, cfg = self.m, self.ws.settings
         cls, lv = mine[0][1].cls, mine[0][1].level
         periods = MODE_PERIODS[lv.mode]
         acts = sorted({q.act for _, q in mine})
+        backup = self._backups(lv) if self.spare else {}
         options = {(qi, p, s): self._options(q, s, PERIODS[p], winter)
-                   for qi, q in mine for p in periods for s in dict.fromkeys(lv.sport_ids) if s in self.sports}
+                   for qi, q in mine for p in periods for s in dict.fromkeys([*lv.sport_ids, *backup]) if s in self.sports}
 
         def fits(s: str) -> bool:
             """Le sport tient-il pour tous les cours d'au moins une activité d'au moins une période ?"""
@@ -275,9 +286,14 @@ class _Fixed:
             for qi, q in mine:
                 found = []
                 other = self.other[qi, p] = m.new_bool_var("")
+                planned = {s: m.new_bool_var("") for s in backup}  # le remplacement choisi pour le sport de la période
+                free = self.free[qi, p] = m.new_bool_var("")  # aucun remplacement choisi, ou pas possible non plus
+                m.add(other == free + sum(planned.values()))
+                for s, can in planned.items():
+                    m.add(can <= sum(self.x[cls.id, p, q.act, o] for o in backup[s] if o in sports))
                 if not self.spare:
                     m.add(other == 0)
-                for s in sports:
+                for s in dict.fromkeys([*sports, *backup]):
                     zs = []
                     for place in options[qi, p, s]:
                         z = self.z[qi, p, s, place.id] = m.new_bool_var("")
@@ -286,11 +302,13 @@ class _Fixed:
                             self.at.setdefault((qi, seg), []).append((s, place.id, z))
                         if place.outdoor and cold and not self.sports[s].winter_ok:
                             outside.append(z)
-                    does = self.x[cls.id, p, q.act, s]
-                    m.add(sum(zs) <= (does if self.sports[s].barrette else does + other))
+                    does = self.x.get((cls.id, p, q.act, s), 0) + planned.get(s, 0)
+                    m.add(sum(zs) <= (does if self.sports[s].barrette or s not in sports else does + free))
                     found += zs
                 miss = self.miss[qi, p] = m.new_bool_var("")
                 m.add_exactly_one([*found, miss])
+            for k in acts:  # la classe fait quand même son sport à un autre cours de la période
+                m.add_at_least_one(~self.other[qi, p] for qi, q in mine if q.act == k)
             if outside:
                 v = self.winter[cls.id, p] = m.new_bool_var("")
                 m.add_max_equality(v, outside)
@@ -376,9 +394,9 @@ class _Fixed:
         return [sum(self.miss.values()), sum(self.again), *order, sum(self.repeats)]
 
     def odd(self):
-        """Cours qui font exceptionnellement un autre sport : le moins de séances possible, puis le plus tard possible
-        dans l'année (la classe a déjà fait ses autres sports)."""
-        return sum((100 * len(self.courses[qi].weeks) * len(PERIODS[p]) + 4 - int(PERIODS[p][-1][1:])) * v
+        """Cours qui font exceptionnellement un autre sport : d'abord celui choisi comme remplacement, puis le moins de
+        séances possible, puis le plus tard possible dans l'année (la classe a déjà fait ses autres sports)."""
+        return 10**6 * sum(self.free.values()) + sum((100 * len(self.courses[qi].weeks) * len(PERIODS[p]) + 4 - int(PERIODS[p][-1][1:])) * v
                    for (qi, p), v in self.other.items())
 
     def far(self):
@@ -424,7 +442,8 @@ class _Fixed:
                           "day": tt.days[a.day], "time": tt.rows[a.row].start, "period": a.period,  # type: ignore[union-attr]
                           "place": self.places[a.placements[0].place_id].name}
                 if all(v.params != params for v in out):  # une seule fois pour les semaines A et B
-                    out.append(Violation(rule="other_sport", period=a.period, params=params, message=render("other_sport", params)))
+                    out.append(Violation(rule="other_sport", period=a.period, sportId=a.instead_of, params=params,
+                                         message=render("other_sport", params)))
         for (cid, p), v in self.winter.items():
             if solver.value(v):
                 pids = sorted({a.placements[0].place_id for a in assignments if a.class_id == cid and a.period == p
@@ -514,7 +533,8 @@ def _ways(ws: Workspace, model: _Fixed, solver) -> list[Issue]:
 
 def _rescue(ws: Workspace):
     """Les horaires ne bougent jamais : quand des cours n'ont aucun lieu pour leur sport, ils font un autre sport de leur
-    niveau. Seulement s'il s'agit de rares cours (un sur vingt au plus) ; au-delà, ce sont les données qui sont à revoir."""
+    niveau, ou celui choisi comme remplacement. Seulement de rares cours (un sur vingt au plus) ; au-delà, ce sont les
+    données qui sont à revoir."""
     model = _Fixed(ws, spare=True)
     model.m.add(sum(model.miss.values()) == 0)
     model.m.add(20 * sum(model.other.values()) <= len(model.other))
